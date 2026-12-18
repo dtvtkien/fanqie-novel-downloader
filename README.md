@@ -47,7 +47,9 @@ Open <http://127.0.0.1:8000> in your browser (if it did not open automatically).
 1. Copy a book's share text or link from the Fanqie Novel App / website. For example (the share text reads roughly "Recommending a great book, 《无人清白》" followed by the link):
    `推荐一部好书《无人清白》https://changdunovel.com/t/ZPJkJpLOb-M/`
 2. Paste it into the input box and click **Parse book**
-3. After checking the book info, click **Download full book**
+3. After checking the book info, click **Download full book**. To get only part of a long book, set
+   **Chapters _from_ to _to_** first (for example 1794 to 1867); the button then reads
+   **Download chapters 1794–1867** and the file is named `<title> (ch1794-1867).txt`
 4. When the download finishes, click **Save TXT**; the file is saved in the `downloads/` directory
 5. Optional: click **Translate to Vietnamese** (see below)
 
@@ -130,7 +132,7 @@ fanqie-novel-downloader/
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/api/parse` | `{"url": "share text or link"}` → book metadata |
-| GET | `/api/download/progress?book_id=` | SSE download progress (`start` → `downloading`* → `done` / `error`) |
+| GET | `/api/download/progress?book_id=&start=&end=` | SSE download progress (`start` → `downloading`* → `done` / `error`); optional `start`/`end` = 1-based inclusive chapter range |
 | GET | `/api/download/file/{filename}` | Download the exported TXT |
 | GET | `/api/health` | Health check |
 | GET | `/api/translate/config` | Default and maximum number of translation sessions |

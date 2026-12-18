@@ -248,13 +248,33 @@
               <!-- Fetchable chapters hint -->
               <p v-if="chapterHint" class="mt-3 text-[11px] leading-relaxed text-amber-300/80">ⓘ {{ chapterHint }}</p>
 
+              <!-- Chapter range -->
+              <div class="mt-4 flex flex-wrap items-center gap-2 text-xs text-white/60">
+                <span>Chapters</span>
+                <input
+                  type="number" min="1" :max="bookChapterCount" v-model.number="rangeStart" :disabled="downloading"
+                  aria-label="First chapter"
+                  class="w-24 rounded-xl border border-white/10 bg-white/5 px-2 py-2 text-center text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300/50 disabled:opacity-50"
+                />
+                <span>to</span>
+                <input
+                  type="number" min="1" :max="bookChapterCount" v-model.number="rangeEnd" :disabled="downloading"
+                  aria-label="Last chapter"
+                  class="w-24 rounded-xl border border-white/10 bg-white/5 px-2 py-2 text-center text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300/50 disabled:opacity-50"
+                />
+                <span>of {{ bookChapterCount }}</span>
+                <button type="button" @click="resetRange" :disabled="downloading"
+                  class="rounded-lg px-2 py-1 text-white/40 underline decoration-white/20 underline-offset-2 hover:text-white/70 disabled:opacity-50">All</button>
+                <span v-if="rangeError" class="w-full text-red-300/90">{{ rangeError }}</span>
+              </div>
+
               <!-- Download button -->
-              <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <button
                   v-if="!isDone"
                   type="button"
                   @click="downloadAll"
-                  :disabled="downloading || parsing"
+                  :disabled="downloading || parsing || !!rangeError"
                   class="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-500 to-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-red-500/25 transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 disabled:active:scale-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/60 sm:w-auto"
                 >
                   <svg v-if="downloading" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -266,7 +286,7 @@
                     <path d="m7 10 5 5 5-5"></path>
                     <path d="M5 21h14"></path>
                   </svg>
-                  <span>{{ downloading ? 'Downloading…' : 'Download full book' }}</span>
+                  <span>{{ downloading ? 'Downloading…' : downloadButtonText }}</span>
                 </button>
                 <p v-if="!isDone" class="text-[11px] text-white/30">Keep this page open while downloading</p>
               </div>
@@ -486,6 +506,8 @@
         data: function () {
           return {
             inputText: '',
+            rangeStart: 1,
+            rangeEnd: 0,
             parsing: false,
             book: null,
             introExpanded: false,
@@ -625,6 +647,31 @@
             return 'Checking service…';
           },
 
+          bookChapterCount: function () {
+            return this.book ? (Number(this.book.chapter_count) || 0) : 0;
+          },
+
+          rangeError: function () {
+            var n = this.bookChapterCount;
+            var a = Number(this.rangeStart), b = Number(this.rangeEnd);
+            if (!n) return '';
+            if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < 1) return 'Enter whole chapter numbers from 1 to ' + n + '.';
+            if (a > n || b > n) return 'This book has ' + n + ' chapters.';
+            if (a > b) return 'The first chapter must not be after the last one.';
+            return '';
+          },
+
+          isPartialRange: function () {
+            var n = this.bookChapterCount;
+            return !!n && !this.rangeError && (Number(this.rangeStart) > 1 || Number(this.rangeEnd) < n);
+          },
+
+          downloadButtonText: function () {
+            if (!this.isPartialRange) return 'Download full book';
+            var count = Number(this.rangeEnd) - Number(this.rangeStart) + 1;
+            return 'Download chapters ' + this.rangeStart + '–' + this.rangeEnd + ' (' + count + ')';
+          },
+
           translateRunning: function () {
             return !!this.translate && this.translate.state === 'running';
           },
@@ -653,6 +700,11 @@
 
           closeEvents: function () {
             closeEventSource();
+          },
+
+          resetRange: function () {
+            this.rangeStart = 1;
+            this.rangeEnd = this.bookChapterCount || 1;
           },
 
           resetDownload: function () {
@@ -801,6 +853,7 @@
 
               if (data && data.success && data.data) {
                 this.book = data.data;
+                this.resetRange();
                 this.coverError = false;
                 this.introExpanded = false;
               } else {
@@ -821,7 +874,7 @@
           },
 
           downloadAll: function () {
-            if (!this.book || this.downloading || this.parsing) return;
+            if (!this.book || this.downloading || this.parsing || this.rangeError) return;
 
             this.downloadError = '';
             this.sseErrors = 0;
@@ -829,7 +882,7 @@
             this.progress = {
               status: 'start',
               current: 0,
-              total: Number(this.book.chapter_count) || 0,
+              total: this.isPartialRange ? (Number(this.rangeEnd) - Number(this.rangeStart) + 1) : (Number(this.book.chapter_count) || 0),
               title: '',
               percent: 0,
               filename: null,
@@ -847,7 +900,11 @@
 
             var es;
             try {
-              es = new EventSource('/api/download/progress?book_id=' + encodeURIComponent(String(this.book.book_id || '')));
+              var url = '/api/download/progress?book_id=' + encodeURIComponent(String(this.book.book_id || ''));
+              if (this.isPartialRange) {
+                url += '&start=' + Number(this.rangeStart) + '&end=' + Number(this.rangeEnd);
+              }
+              es = new EventSource(url);
             } catch (err) {
               this.downloading = false;
               this.progress = null;

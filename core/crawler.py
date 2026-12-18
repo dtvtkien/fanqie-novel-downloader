@@ -407,11 +407,17 @@ class FanqieCrawler:
     # ---------------------------------------------------------------- download
     def download_book(self, book_id: str,
                       progress_callback: Optional[ProgressCallback] = None,
-                      output_dir: Optional[str | os.PathLike] = None) -> dict:
-        """Download the whole book and export it as TXT.
+                      output_dir: Optional[str | os.PathLike] = None,
+                      start_chapter: Optional[int] = None,
+                      end_chapter: Optional[int] = None) -> dict:
+        """Download the whole book (or a chapter range) and export it as TXT.
 
         Args:
             book_id: Fanqie book_id.
+            start_chapter / end_chapter: optional 1-based, inclusive chapter range;
+                ``None`` means from the first / to the last chapter. With a range,
+                progress counts within the range and the file is named
+                ``<title> (ch<start>-<end>).txt``.
             progress_callback: ``callback(current, total, chapter_title)``,
                 called once per finished chapter (failed chapters also
                 trigger it so the front end can show progress).
@@ -443,6 +449,24 @@ class FanqieCrawler:
 
         pc_available = metadata["pc_available"]
         landing_available = len(landing_chapters)
+
+        # Optional chapter range: only the chosen chapters are fetched.
+        book_total = total
+        first = max(1, int(start_chapter or 1))
+        last = min(book_total, int(end_chapter or book_total))
+        if first > last:
+            raise CrawlerError(f"Invalid chapter range {first}-{last}: "
+                               f"the book has {book_total} chapters")
+        ranged = first > 1 or last < book_total
+        if ranged:
+            chapters = [c for c in chapters if first <= c["index"] <= last]
+            total = len(chapters)
+            if progress_callback:
+                outer_callback = progress_callback
+
+                def progress_callback(current: int, _total: int, text: str) -> None:
+                    # Report the position inside the range, not the book's chapter number.
+                    outer_callback(max(0, current - first + 1) if current else 0, total, text)
 
         if progress_callback:
             try:
@@ -588,13 +612,17 @@ class FanqieCrawler:
                 except Exception:
                     pass
 
-        filename = self._safe_filename(title) + ".txt"
+        filename = self._safe_filename(title)
+        if ranged:
+            filename += f" (ch{first}-{last})"
+        filename += ".txt"
         target_dir = Path(output_dir) if output_dir else DEFAULT_DOWNLOAD_DIR
         target_dir.mkdir(parents=True, exist_ok=True)
         path = target_dir / filename
 
         content = self._format_book(metadata, output, downloaded, total,
-                                    landing_available, failed)
+                                    landing_available, failed,
+                                    chapter_range=(first, last, book_total) if ranged else None)
         path.write_text(content, encoding="utf-8-sig", newline="\n")
 
         if captcha_stopped:
@@ -646,6 +674,8 @@ class FanqieCrawler:
             "app_api_used": app_used,
             "app_api_error": app_error,
             "message": message,
+            "range": [first, last] if ranged else None,
+            "book_total": book_total,
         }
 
     # ---------------------------------------------------------------- formatting
@@ -658,7 +688,8 @@ class FanqieCrawler:
     @staticmethod
     def _format_book(metadata: dict, chapters: list[str], downloaded: int,
                      total: int, landing_available: int,
-                     failed: list[dict]) -> str:
+                     failed: list[dict],
+                     chapter_range: Optional[tuple] = None) -> str:
         word_count = metadata.get("word_count") or 0
         if word_count >= 1_000_000:
             word_text = f"{word_count / 1_000_000:.2f}M words"
@@ -678,7 +709,9 @@ class FanqieCrawler:
             f"Score: {metadata.get('score', 'N/A')}",
             f"Word count: {word_text}",
             f"Status: {metadata.get('serial_status', 'Unknown')}",
-            f"Chapters: {total} in total, {exported} exported",
+            (f"Chapters: {chapter_range[2]} in the book; this file has chapters "
+             f"{chapter_range[0]}-{chapter_range[1]}, {exported} exported")
+            if chapter_range else f"Chapters: {total} in total, {exported} exported",
             "=" * 46,
             "",
         ]

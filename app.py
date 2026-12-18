@@ -276,15 +276,15 @@ def _build_crawler() -> Any:
                          app_api_interval=APP_API_INTERVAL)
 
 
-def _download_worker(book_id: str) -> None:
+def _download_worker(job_key: str, book_id: str, start: int = 0, end: int = 0) -> None:
     """Background download thread: calls crawler.download_book and updates the shared job state in real time."""
     try:
-        _update_job(book_id, status="downloading", message="Fetching chapter list...")
+        _update_job(job_key, status="downloading", message="Fetching chapter list...")
 
         try:
             crawler = _build_crawler()
         except Exception as exc:
-            _update_job(book_id, status="error", message=_friendly_error(exc, "Failed to initialize downloader"))
+            _update_job(job_key, status="error", message=_friendly_error(exc, "Failed to initialize downloader"))
             return
 
         def on_progress(current: int, total: int, title: str) -> None:
@@ -312,24 +312,26 @@ def _download_worker(book_id: str) -> None:
                 book_id,
                 progress_callback=on_progress,
                 output_dir=str(DOWNLOAD_DIR),
+                start_chapter=start or None,
+                end_chapter=end or None,
             )
         except CrawlerError as exc:
             logger.warning("Download failed (book_id=%s): %s", book_id, exc)
-            _update_job(book_id, status="error", message=_friendly_error(exc, "Download failed, please try again later"))
+            _update_job(job_key, status="error", message=_friendly_error(exc, "Download failed, please try again later"))
             return
         except Exception as exc:
             logger.exception("Download error (book_id=%s)", book_id)
-            _update_job(book_id, status="error", message=_friendly_error(exc, "Download hit an error, please try again later"))
+            _update_job(job_key, status="error", message=_friendly_error(exc, "Download hit an error, please try again later"))
             return
 
         if not isinstance(result, dict):
-            _update_job(book_id, status="error", message="Downloader returned an invalid result, please retry")
+            _update_job(job_key, status="error", message="Downloader returned an invalid result, please retry")
             return
 
         failed = max(0, _safe_int(result.get("failed"), 0))
         if not result.get("success"):
             message = str(result.get("message") or "").strip() or "Download failed, please try again later"
-            _update_job(book_id, status="error", failed=failed, message=message)
+            _update_job(job_key, status="error", failed=failed, message=message)
             return
 
         filename = Path(str(result.get("filename") or "").strip()).name
@@ -350,10 +352,10 @@ def _download_worker(book_id: str) -> None:
             logger.warning("Failed to copy downloaded file into the download directory: %s", copy_exc)
 
         if not filename:
-            _update_job(book_id, status="error", message="Download finished but no filename was returned, please retry")
+            _update_job(job_key, status="error", message="Download finished but no filename was returned, please retry")
             return
         if not (DOWNLOAD_DIR / filename).is_file():
-            _update_job(book_id, status="error", message="Download finished but the file was not found in the download directory, please retry")
+            _update_job(job_key, status="error", message="Download finished but the file was not found in the download directory, please retry")
             return
 
         total = _safe_int(result.get("total"), 0)
@@ -371,13 +373,13 @@ def _download_worker(book_id: str) -> None:
         }
         if book_title:
             fields["title"] = book_title
-        _update_job(book_id, **fields)
+        _update_job(job_key, **fields)
     except Exception as exc:  # Last resort: the thread must never die silently
         logger.exception("Download thread exited with an error (book_id=%s)", book_id)
-        _update_job(book_id, status="error", message=_friendly_error(exc, "Download thread exited with an error"))
+        _update_job(job_key, status="error", message=_friendly_error(exc, "Download thread exited with an error"))
 
 
-def _ensure_job(book_id: str) -> None:
+def _ensure_job(job_key: str, book_id: str, start: int = 0, end: int = 0) -> None:
     """Ensure there is exactly one job per book_id; the first call starts the background download thread.
 
     Semantics:
@@ -387,7 +389,7 @@ def _ensure_job(book_id: str) -> None:
       re-subscribes to the same book_id, so retry after failure must work).
     """
     with JOBS_LOCK:
-        existing = JOBS.get(book_id)
+        existing = JOBS.get(job_key)
         if existing is not None and existing.get("status") not in TERMINAL_STATUSES:
             return  # Already running: subscribe only
         if existing is not None and existing.get("status") == "done":
@@ -395,19 +397,19 @@ def _ensure_job(book_id: str) -> None:
             # risk-control interruption / member chapters), re-subscribing triggers a retry so the user need not restart the service.
             if _safe_int(existing.get("failed"), 0) == 0:
                 return
-        job = _new_job(book_id)
+        job = _new_job(job_key)
         if not CORE_READY:
             job["status"] = "error"
             job["message"] = CORE_LOAD_ERROR or "Core module unavailable, cannot download"
             job["seq"] = 1
             job["updated_at"] = _now()
-            JOBS[book_id] = job
+            JOBS[job_key] = job
             return
-        JOBS[book_id] = job
+        JOBS[job_key] = job
 
     thread = threading.Thread(
         target=_download_worker,
-        args=(book_id,),
+        args=(job_key, book_id, start, end),
         name=f"fanqie-download-{book_id}",
         daemon=True,
     )
@@ -415,7 +417,7 @@ def _ensure_job(book_id: str) -> None:
         thread.start()
     except Exception as exc:
         logger.exception("Failed to start download thread (book_id=%s)", book_id)
-        _update_job(book_id, status="error", message=_friendly_error(exc, "Failed to start download thread"))
+        _update_job(job_key, status="error", message=_friendly_error(exc, "Failed to start download thread"))
 
 
 # ---------------------------------------------------------------------------
@@ -587,6 +589,8 @@ def api_parse(payload: ParseRequest) -> Any:
 async def api_download_progress(
     request: Request,
     book_id: str = Query(default="", description="Book ID"),
+    start: int = Query(default=0, ge=0, description="First chapter (1-based); 0 = from the start"),
+    end: int = Query(default=0, ge=0, description="Last chapter (inclusive); 0 = to the end"),
 ) -> Any:
     """SSE progress stream. The first subscriber for a given book_id starts the single background download thread."""
     book_id = str(book_id or "").strip()
@@ -601,8 +605,14 @@ async def api_download_progress(
             content={"success": False, "error": "book_id has an invalid format"},
         )
 
+    if start and end and start > end:
+        return JSONResponse(status_code=400,
+                            content={"success": False, "error": "The first chapter must not be after the last one"})
+    # One job per book and chapter range.
+    job_key = book_id if not (start or end) else f"{book_id}@{start or 1}-{end or 'end'}"
+
     try:
-        _ensure_job(book_id)
+        _ensure_job(job_key, book_id, start, end)
     except Exception as exc:  # pragma: no cover - last-resort fallback
         logger.exception("Failed to create download job (book_id=%s)", book_id)
         return JSONResponse(
@@ -616,7 +626,7 @@ async def api_download_progress(
         "X-Accel-Buffering": "no",
     }
     return StreamingResponse(
-        _sse_stream(request, book_id),
+        _sse_stream(request, job_key),
         media_type="text/event-stream",
         headers=headers,
     )

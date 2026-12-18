@@ -319,14 +319,15 @@ def _get_argus(query: str, xss_stub: str, timestamp: int) -> str:
     pb.varint(12, timestamp * 2)
     pb.bytes_(13, body_hash)
     pb.bytes_(14, query_hash)
-    pb.message(15, lambda sub: (sub.varint(1, 1), sub.varint(2, 1),
-                                sub.varint(3, 1), sub.varint(7, 3348294860)))
-    pb.string(16, "")
-    pb.string(20, "none")
-    pb.varint(21, _CALL_TYPE)
-    pb.message(23, lambda sub: (sub.string(1, "NX551J"), sub.varint(2, 8196),
-                                sub.varint(4, 2162219008)))
-    pb.varint(25, 2)
+    # Layout updated 2026-12 after the gateway started answering {"code":110}
+    # (port of naiyQAQ/fanqie-assistant commit abe404e "fix batch chapter download"):
+    # fields 15/16/25 dropped, call type moved to field 20, field 23 now carries
+    # the device model, OS version and channel from the query string.
+    device_type = params.get("device_type") or "P30"
+    os_version = params.get("os_version") or "10"
+    pb.varint(20, _CALL_TYPE)
+    pb.message(23, lambda sub: (sub.string(1, device_type), sub.string(2, os_version),
+                                sub.string(3, "googleplay"), sub.varint(4, 1342177280)))
     protobuf = pb.to_bytes()
     pad = 16 - len(protobuf) % 16
     protobuf += bytes([pad]) * pad
