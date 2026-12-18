@@ -84,6 +84,39 @@ Details:
 - Work files live in `downloads/.vi-jobs/<id>/` (source parts, translations, logs). Deleting that folder restarts the
   translation from scratch.
 
+## Reader and read aloud
+
+Open **http://127.0.0.1:8000/reader** (or **📖 Open the reader** on the main page). It lists every book in
+`downloads/` and opens it in Vietnamese when a translation exists, or in Chinese.
+
+- **Chapters** drawer with search, the book info, and a 中 mark on chapters not translated yet. While a
+  translation runs, finished chapters appear on their own (the page checks every 15 s).
+- **Settings**: five themes, font, size, line spacing, paragraph gap, page width, justify, indent. They are kept
+  in the browser, along with the last chapter and paragraph read in each book.
+- **Listen** reads the chapter aloud and highlights the paragraph being read: pick the voice, speed (0.8–2×),
+  and a sleep timer; it goes on to the next chapter by itself. Click a paragraph to read from there.
+  Keys: ← → chapters, Space play/pause, C chapters, S settings.
+
+Read aloud uses **VieNeu-TTS v3 Turbo** running locally (25 Vietnamese voices, about 4× faster than real time on an
+Apple-silicon Mac). The app starts `core/vieneu_server.py` with VieNeu's own Python the first time it is needed,
+on 127.0.0.1:8827, and stops it when the app exits. It looks for an install in `FANQIE_VIENEU_HOME`, `VIENEU_HOME`,
+`~/Library/Application Support/akit-tts/vieneu`, then `~/Library/Application Support/novel-reader/tts`; an install
+is a folder with `.venv/` (Python 3.10–3.12 with `pip install vieneu "tokenizers<1"`) and
+`models/v3turbo` + `models/codec`:
+
+```bash
+python - <<'PY'
+from huggingface_hub import snapshot_download
+base = "<home>/models"
+snapshot_download("pnnbao-ump/VieNeu-TTS-v3-Turbo", local_dir=base + "/v3turbo",
+                  ignore_patterns=["gguf/*", "model.safetensors", "update/*", "onnx/*", "onnx_update/*", "*.md"])
+snapshot_download("OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX", local_dir=base + "/codec")
+PY
+```
+
+`tokenizers` 1.0 removed `Tokenizer.encode`, which VieNeu 3.8 calls, so keep it below 1.0. Without VieNeu, and
+for the Chinese edition, the page uses the system voice (on macOS, “Linh” for Vietnamese).
+
 ## Cleanup / uninstall
 
 The one-click cleanup script restores the project to its initial state (it only deletes runtime-generated content and leaves the source untouched):
@@ -112,12 +145,16 @@ fanqie-novel-downloader/
 │   ├── __init__.py
 │   ├── translator.py      # Vietnamese translation: splits the TXT, starts/stops tmux sessions, builds <book>.vi.txt
 │   ├── translate_worker.py # runs inside each tmux session: translates chapters with `claude -p`
+│   ├── library.py         # books and chapters for the reader (Chinese TXT, live Vietnamese edition)
+│   ├── tts.py             # starts the local VieNeu server and forwards read-aloud requests
+│   ├── vieneu_server.py   # VieNeu-TTS HTTP server, run with VieNeu's own Python
 │   ├── parser.py          # share text, short link, PC link → book_id
 │   ├── appapi.py          # APP gateway client: anonymous device + signing + content decryption (primary channel)
 │   ├── decryptor.py       # awesome-font private-use-area font decryption (used by the web fallback channel)
 │   └── crawler.py         # metadata, table of contents, content fetching, and TXT export
 ├── static/
-│   └── index.html         # single-file frontend (Tailwind CDN + Vue3 CDN)
+│   ├── index.html         # single-file frontend (Tailwind CDN + Vue3 CDN)
+│   └── reader.html        # reader page (no external scripts)
 ├── downloads/             # exported TXT files
 ├── requirements.txt
 ├── run.bat                # Windows one-click launcher
@@ -139,8 +176,15 @@ fanqie-novel-downloader/
 | POST | `/api/translate/start` | `{"filename": "<book>.txt", "workers": 3}` → start or resume the Vietnamese translation |
 | GET | `/api/translate/status?filename=` | Translation progress, live tmux sessions, output file when ready |
 | POST | `/api/translate/stop` | `{"filename": "<book>.txt"}` → stop the translation sessions |
+| GET | `/reader` | Reader page |
+| GET | `/api/library` | Books in `downloads/` with their editions and translation progress |
+| GET | `/api/reader/book?file=&lang=vi\|zh` | Book info and chapter list |
+| GET | `/api/reader/chapter?file=&lang=&i=` | One chapter (0-based `i`): title, paragraphs, `translated` |
+| GET | `/api/tts/status?warm=1` | Read-aloud engine state; `warm=1` starts loading VieNeu |
+| GET | `/api/tts/voices` | VieNeu voices |
+| POST | `/api/tts` | `{"text": "...", "voice": "Hải Đăng"}` → `audio/wav` |
 
-The `/api/translate/*` endpoints require the header `X-Fanqie-UI: 1` (sent by the page). The server answers only to
+The `/api/translate/*` and `/api/tts*` endpoints require the header `X-Fanqie-UI: 1` (sent by the page). The server answers only to
 `Host: 127.0.0.1` / `localhost` and sends no CORS headers, so other websites open in your browser cannot use the API.
 
 ## Environment variables (optional)
@@ -154,6 +198,8 @@ The `/api/translate/*` endpoints require the header `X-Fanqie-UI: 1` (sent by th
 | `FANQIE_VI_WORKERS` | `3` | Default number of tmux sessions for Vietnamese translation (1–8) |
 | `FANQIE_VI_MODEL` | `sonnet` | Claude model used for translation |
 | `FANQIE_VI_EFFORT` | `low` | Claude effort level used for translation (`low`, `medium`, `high`, ...) |
+| `FANQIE_VIENEU_HOME` | (auto) | Folder of the VieNeu-TTS install used for read aloud |
+| `FANQIE_TTS_PORT` | `8827` | Port of the local VieNeu server |
 | `FANQIE_CLAUDE_BIN` | found on `PATH` | Path of the `claude` CLI |
 | `FANQIE_NO_APP_API` | unset | Set to `1` to disable the APP channel and use only the web API (only the first 10 chapters are available; for troubleshooting) |
 

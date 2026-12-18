@@ -130,6 +130,7 @@
         <span>Fanqie Novel Downloader</span>
       </h1>
       <p class="mt-2 text-sm text-white/40 sm:text-[15px]">No ads · No login · Full books via the app API</p>
+      <a href="/reader" class="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white/70 transition hover:bg-white/10 hover:text-white">📖 Open the reader</a>
     </header>
 
     <main class="mt-7 flex-1 space-y-4 sm:mt-9 sm:space-y-5">
@@ -423,6 +424,11 @@
                     :download="translate.output"
                     class="inline-flex items-center justify-center gap-2 rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-3 text-sm font-medium text-emerald-100 transition hover:bg-emerald-400/20 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/50"
                   >💾 Save Vietnamese TXT</a>
+                  <a
+                    v-if="translate && translate.total"
+                    :href="'/reader#/read?lang=vi&file=' + encodeURIComponent(progress.filename)"
+                    class="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-medium text-white/80 transition hover:bg-white/10 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+                  >📖 Read in Vietnamese</a>
                 </div>
 
                 <div v-if="translate && translate.total > 0" class="mt-3">

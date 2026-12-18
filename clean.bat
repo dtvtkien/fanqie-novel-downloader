@@ -56,6 +56,7 @@ echo [2/5] Cleaned *.pyc
 if exist "downloads" (
     for %%f in ("downloads\*.txt") do @if exist "%%~f" del /f /q "%%~f" 2>nul
     if exist "downloads\.vi-jobs" rmdir /s /q "downloads\.vi-jobs" 2>nul
+    if exist "downloads\.tts" rmdir /s /q "downloads\.tts" 2>nul
 )
 echo [3/5] Removed TXT files and translation work files from the downloads directory
 

@@ -51,7 +51,7 @@ echo "[2/5] Cleaned *.pyc"
 
 if [ -d "downloads" ]; then
     find downloads -type f -name '*.txt' -delete 2>/dev/null
-    rm -rf downloads/.vi-jobs 2>/dev/null
+    rm -rf downloads/.vi-jobs downloads/.tts 2>/dev/null
 fi
 echo "[3/5] Removed TXT files and translation work files from the downloads directory"
 

@@ -52,6 +52,7 @@ if str(BASE_DIR) not in sys.path:
 STATIC_DIR = BASE_DIR / "static"
 DOWNLOAD_DIR = BASE_DIR / "downloads"
 INDEX_FILE = STATIC_DIR / "index.html"
+READER_FILE = STATIC_DIR / "reader.html"
 
 VERSION = "1.1.0"
 REPO_URL = "https://github.com/dtvtkien/fanqie-novel-downloader"
@@ -743,6 +744,90 @@ def api_translate_status(request: Request, filename: str = Query(default="")) ->
 @app.post("/api/translate/stop")
 def api_translate_stop(payload: TranslateRequest, request: Request) -> Any:
     return _translate_call(request, lambda: TRANSLATOR.stop(payload.filename))
+
+
+# ------------------------------- Reader -------------------------------
+from core.library import Library, LibraryError  # noqa: E402
+from core.tts import TtsError, VieneuTts  # noqa: E402
+
+LIBRARY = Library(DOWNLOAD_DIR, TRANSLATOR)
+TTS = VieneuTts(DOWNLOAD_DIR / ".tts")
+
+
+def _reader_call(action: Any) -> JSONResponse:
+    try:
+        return JSONResponse(content={"success": True, "data": action()})
+    except LibraryError as exc:
+        return JSONResponse(status_code=404, content={"success": False, "error": str(exc)})
+    except Exception as exc:
+        logger.exception("Reader request failed")
+        return JSONResponse(status_code=500, content={"success": False,
+                                                      "error": _friendly_error(exc, "Could not open the book")})
+
+
+@app.get("/api/library")
+def api_library() -> Any:
+    """Downloaded books with their editions (zh, and vi when a translation exists)."""
+    return _reader_call(LIBRARY.books)
+
+
+@app.get("/api/reader/book")
+def api_reader_book(file: str = Query(default=""), lang: str = Query(default="vi")) -> Any:
+    return _reader_call(lambda: LIBRARY.book(file, lang))
+
+
+@app.get("/api/reader/chapter")
+def api_reader_chapter(file: str = Query(default=""), lang: str = Query(default="vi"),
+                       i: int = Query(default=0, ge=0)) -> Any:
+    return _reader_call(lambda: LIBRARY.chapter(file, lang, i))
+
+
+class TtsRequest(BaseModel):
+    text: str
+    voice: str = ""
+
+
+@app.get("/api/tts/status")
+def api_tts_status(request: Request, warm: int = Query(default=0)) -> Any:
+    """Read-aloud engine state; warm=1 starts loading the VieNeu server in the background."""
+    if warm and _from_our_ui(request) and TTS.home is not None:
+        TTS.start_in_background()
+    return {"success": True, "data": TTS.status()}
+
+
+@app.get("/api/tts/voices")
+def api_tts_voices(request: Request) -> Any:
+    if not _from_our_ui(request):
+        return JSONResponse(status_code=403, content={"success": False, "error": "Requests must come from the app page."})
+    try:
+        return {"success": True, "data": TTS.voices()}
+    except TtsError as exc:
+        return JSONResponse(status_code=503, content={"success": False, "error": str(exc)})
+
+
+@app.post("/api/tts")
+def api_tts(payload: TtsRequest, request: Request) -> Any:
+    """Speak one passage with VieNeu; returns audio/wav."""
+    if not _from_our_ui(request):
+        return JSONResponse(status_code=403, content={"success": False, "error": "Requests must come from the app page."})
+    try:
+        audio = TTS.synth(payload.text, payload.voice)
+    except TtsError as exc:
+        return JSONResponse(status_code=503, content={"success": False, "error": str(exc)})
+    return Response(content=audio, media_type="audio/wav",
+                    headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.on_event("shutdown")
+def _stop_tts() -> None:
+    TTS.stop()
+
+
+@app.get("/reader")
+def reader_page() -> Any:
+    if READER_FILE.is_file():
+        return FileResponse(str(READER_FILE), media_type="text/html; charset=utf-8")
+    return HTMLResponse(status_code=404, content="static/reader.html is missing")
 
 
 # ------------------------------- File download -------------------------------

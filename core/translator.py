@@ -99,6 +99,11 @@ def find_tmux() -> Optional[str]:
 # --------------------------------------------------------------------------- #
 # Splitting the exported TXT
 # --------------------------------------------------------------------------- #
+# Bump when split_book changes how a TXT is cut into units, so older jobs are
+# re-split on their next start (translations of unchanged chapters are kept).
+SPLIT_VERSION = 2
+
+
 def split_book(text: str) -> Tuple[str, List[Tuple[str, List[str]]]]:
     """Split an exported TXT into ``(header_text, [(chapter_title, paragraphs)])``."""
     lines = text.replace("\r\n", "\n").split("\n")
@@ -131,7 +136,8 @@ def split_book(text: str) -> Tuple[str, List[Tuple[str, List[str]]]]:
     chapters: List[Tuple[str, List[str]]] = []
     current: Optional[Tuple[str, List[str]]] = None
     for line in lines[header_end:]:
-        match = HEADING_RE.match(line.strip())
+        # Headings start at column 0; an indented "　　【…】" is a paragraph of the chapter.
+        match = None if line[:1].isspace() else HEADING_RE.match(line.rstrip())
         if match:
             current = (match.group(1).strip(), [])
             chapters.append(current)
@@ -216,9 +222,10 @@ class Translator:
         reuse: Dict[str, str] = {}
         if job_file.is_file():
             job = json.loads(job_file.read_text(encoding="utf-8"))
-            if job.get("source_hash") != source_hash:
-                # The book was downloaded again (maybe with more chapters): rebuild
-                # the units, but keep every translation whose Chinese text is unchanged.
+            if job.get("source_hash") != source_hash or job.get("split_version") != SPLIT_VERSION:
+                # The book was downloaded again (maybe with more chapters), or the
+                # splitter changed: rebuild the units, but keep every translation
+                # whose Chinese text is unchanged.
                 reuse = _finished_translations(job_dir)
                 shutil.rmtree(job_dir, ignore_errors=True)
             else:
@@ -253,6 +260,7 @@ class Translator:
         job = {
             "source": source.name,
             "source_hash": source_hash,
+            "split_version": SPLIT_VERSION,
             "created_at": int(time.time()),
             "claude_bin": claude_bin,
             "model": os.environ.get("FANQIE_VI_MODEL", "").strip() or "sonnet",
@@ -413,7 +421,9 @@ class Translator:
                 title = (lines[0] if lines else unit.get("title", "")) + " [chưa dịch]"
                 paragraphs = lines[1:]
             parts.append(f"【{title}】\n")
-            parts.append("\n\n".join(paragraphs) + "\n")
+            # Indented like the Chinese export, so a "【…】" line inside a chapter
+            # is never read back as a heading.
+            parts.append("\n\n".join("\u3000\u3000" + p for p in paragraphs) + "\n")
         parts += [EQ_LINE, "Bản dịch tiếng Việt bằng Claude (fanqie-novel-downloader)", EQ_LINE]
 
         tmp = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
