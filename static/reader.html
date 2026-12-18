@@ -156,7 +156,7 @@
 <!-- =============== Library =============== -->
 <div id="library-view" class="hidden">
   <div class="bar">
-    <a class="icon-btn" href="/" title="Back to the downloader"><svg><use href="#i-left"/></svg><span class="label">Downloader</span></a>
+    <a class="icon-btn" href="./" title="Back to the downloader"><svg><use href="#i-left"/></svg><span class="label">Downloader</span></a>
     <div class="title"><b>Library</b></div>
     <button class="icon-btn" data-open="settings" title="Reader settings"><svg><use href="#i-gear"/></svg></button>
   </div>
@@ -377,9 +377,9 @@
     state.file = null;
     $('read-view').classList.add('hidden'); $('library-view').classList.remove('hidden');
     document.title = 'Library · Reader';
-    api('/api/library').then(function (books) {
+    api('api/library').then(function (books) {
       if (!books.length) {
-        $('cards').innerHTML = '<div class="empty">No books yet. <a href="/">Download one</a> first.</div>';
+        $('cards').innerHTML = '<div class="empty">No books yet. <a href="./">Download one</a> first.</div>';
         return;
       }
       $('cards').innerHTML = books.map(function (b) {
@@ -414,7 +414,7 @@
       tts.stop(true);
       state.file = file; state.lang = lang; state.book = null;
       $('content').innerHTML = '<div class="loading"><span class="spin"></span></div>';
-      api('/api/reader/book?file=' + encodeURIComponent(file) + '&lang=' + lang).then(function (book) {
+      api('api/reader/book?file=' + encodeURIComponent(file) + '&lang=' + lang).then(function (book) {
         state.book = book;
         renderToc();
         renderEditionSwitch();
@@ -470,7 +470,7 @@
     ch = Math.max(0, Math.min(b.chapters.length - 1, ch | 0));
     var token = ++state.loadToken;
     if (!opts.keepAudio) tts.stop(false);
-    return api('/api/reader/chapter?file=' + encodeURIComponent(state.file) + '&lang=' + state.lang + '&i=' + ch).then(function (c) {
+    return api('api/reader/chapter?file=' + encodeURIComponent(state.file) + '&lang=' + state.lang + '&i=' + ch).then(function (c) {
       if (token !== state.loadToken) return null;
       state.ch = ch; state.chapter = c;
       $('chapter-title').textContent = c.title;
@@ -524,7 +524,7 @@
     if (!state.book || state.lang !== 'vi' || state.book.vi_state !== 'running') return;
     state.pollTimer = setInterval(function () {
       var file = state.file;
-      api('/api/reader/book?file=' + encodeURIComponent(file) + '&lang=vi').then(function (book) {
+      api('api/reader/book?file=' + encodeURIComponent(file) + '&lang=vi').then(function (book) {
         if (state.file !== file || state.lang !== 'vi') return;
         var was = state.chapter && !state.chapter.translated;
         state.book = book; renderToc();
@@ -577,7 +577,7 @@
       if (k >= self.queue.length) return Promise.resolve(null);
       if (!self.cache.has(k)) {
         var item = self.queue[k];
-        self.cache.set(k, fetch('/api/tts', {
+        self.cache.set(k, fetch('api/tts', {
           method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, UI),
           body: JSON.stringify({ text: item.text, voice: settings.voice })
         }).then(function (r) {
@@ -745,7 +745,7 @@
         return;
       }
       sel.innerHTML = '<option>Loading voices…</option>';
-      api('/api/tts/voices').then(function (d) {
+      api('api/tts/voices').then(function (d) {
         self.voices = d.voices;
         if (!settings.voice) settings.voice = d.default;
         sel.innerHTML = d.voices.map(function (v) {
@@ -820,7 +820,7 @@
 
   // ------------------------------------------------------------------ start
   applySettings(); bindSettings();
-  fetch('/api/tts/status?warm=1', { headers: UI }).then(function (r) { return r.json(); }).then(function (j) {
+  fetch('api/tts/status?warm=1', { headers: UI }).then(function (r) { return r.json(); }).then(function (j) {
     var s = j.data || {};
     $('tts-hint').textContent = s.installed
       ? 'VieNeu-TTS is installed locally' + (s.running ? ' and running.' : ' and loading…') + ' Chinese chapters use the system voice.'

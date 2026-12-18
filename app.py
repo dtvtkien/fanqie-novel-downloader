@@ -36,6 +36,7 @@ from fastapi.responses import (
     FileResponse,
     HTMLResponse,
     JSONResponse,
+    RedirectResponse,
     Response,
     StreamingResponse,
 )
@@ -59,6 +60,10 @@ REPO_URL = "https://github.com/dtvtkien/fanqie-novel-downloader"
 REPO_ISSUES_URL = REPO_URL + "/issues"
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
+# Serve everything under a path prefix (e.g. /novel) when a reverse proxy such as a
+# MeOS hub mount forwards that path unchanged. The pages use relative URLs.
+_base = os.environ.get("FANQIE_BASE_PATH", "").strip().strip("/")
+BASE_PATH = "/" + _base if _base else ""
 
 SSE_POLL_SECONDS = 0.4      # Interval for SSE polling of the shared job state
 SSE_HEARTBEAT_SECONDS = 15.0  # Interval for heartbeat comments when there are no updates
@@ -921,6 +926,21 @@ def _open_browser(url: str) -> None:
         pass
 
 
+def _served_app() -> Any:
+    """The app itself, or, with FANQIE_BASE_PATH, an outer app that mounts it under that path."""
+    if not BASE_PATH:
+        return app
+    outer = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @outer.get(BASE_PATH, include_in_schema=False)
+    @outer.get("/", include_in_schema=False)
+    def _to_base() -> RedirectResponse:
+        return RedirectResponse(BASE_PATH + "/")
+
+    outer.mount(BASE_PATH, app)
+    return outer
+
+
 def main() -> None:
     # Force UTF-8 output to avoid UnicodeEncodeError for non-ASCII text/symbols when redirected or on a GBK console
     try:
@@ -932,7 +952,7 @@ def main() -> None:
     port = _env_int("PORT", DEFAULT_PORT)
     if not (1 <= port <= 65535):
         port = DEFAULT_PORT
-    url = f"http://{HOST}:{port}"
+    url = f"http://{HOST}:{port}{BASE_PATH}/"
 
     _print_banner(url)
     if not CORE_READY:
@@ -946,7 +966,7 @@ def main() -> None:
     exit_code = 0
     try:
         uvicorn.run(
-            app,
+            _served_app(),
             host=HOST,
             port=port,
             log_level="info",

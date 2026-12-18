@@ -200,6 +200,7 @@ The `/api/translate/*` and `/api/tts*` endpoints require the header `X-Fanqie-UI
 | `FANQIE_VI_EFFORT` | `low` | Claude effort level used for translation (`low`, `medium`, `high`, ...) |
 | `FANQIE_VIENEU_HOME` | (auto) | Folder of the VieNeu-TTS install used for read aloud |
 | `FANQIE_TTS_PORT` | `8827` | Port of the local VieNeu server |
+| `FANQIE_BASE_PATH` | (none) | Serve the app under a path, e.g. `/novel`, behind a reverse proxy that keeps the path (a MeOS hub mount) |
 | `FANQIE_CLAUDE_BIN` | found on `PATH` | Path of the `claude` CLI |
 | `FANQIE_NO_APP_API` | unset | Set to `1` to disable the APP channel and use only the web API (only the first 10 chapters are available; for troubleshooting) |
 
