@@ -1,40 +1,40 @@
 ---
-name: 普通 Bug 反馈
-about: 解析、下载、TXT 导出、界面等其它问题
+name: General bug report
+about: Other problems with parsing, downloading, TXT export, the UI, etc.
 title: "[Bug] "
 labels: bug
 assignees: ''
 ---
 
-## 问题描述
+## Description
 
-（一句话说明问题）
+(Describe the problem in one sentence)
 
-## 复现步骤
+## Steps to reproduce
 
 1.
 2.
 3.
 
-## 预期结果
+## Expected result
 
-## 实际结果
+## Actual result
 
-## 报错 / 日志
+## Errors / logs
 
 ```text
-（粘贴报错信息或启动窗口输出）
+(Paste the error message or the output of the startup window)
 ```
 
-## 运行环境
+## Environment
 
-- 操作系统：
-- Python 版本：
-- 启动方式（`run.bat` / `run.sh` / `python app.py`）：
-- 浏览器：
+- OS:
+- Python version:
+- How you started it (`run.bat` / `run.sh` / `python app.py`):
+- Browser:
 
-## 补充信息
+## Additional information
 
-- 书籍 ID / 链接：
-- 是否必现：
-- 是否试过删除 `.venv` 重新运行 `run.bat`：
+- Book ID / link:
+- Reproducible every time:
+- Tried deleting `.venv` and re-running `run.bat`:

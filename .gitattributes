@@ -1,15 +1,15 @@
-# 统一换行符：仓库内一律存 LF，检出时按平台转换
+# Normalize line endings: store LF in the repo, convert per platform on checkout
 * text=auto eol=lf
 
-# Windows 批处理必须 CRLF：按原样入库（-text 关闭转换），
-# 保证 GitHub ZIP / raw 下载后 cmd.exe 仍能正确解析
+# Windows batch files must be CRLF: commit as-is (-text disables conversion),
+# so cmd.exe still parses them correctly after a GitHub ZIP / raw download
 *.bat -text
 *.cmd -text
 
-# shell 脚本必须 LF
+# Shell scripts must be LF
 *.sh text eol=lf
 
-# 二进制文件不做换行符转换
+# No line-ending conversion for binary files
 *.png binary
 *.jpg binary
 *.jpeg binary

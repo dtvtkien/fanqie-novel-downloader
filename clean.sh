@@ -1,61 +1,62 @@
 #!/usr/bin/env bash
-# 番茄小说一键下载器 - 环境清理脚本
-# 清理运行时生成的内容，把项目恢复到初始状态；源码文件不受影响。
+# Fanqie Novel Downloader - cleanup script
+# Removes runtime-generated content and restores the project to its initial state; source files are not affected.
 set -u
 cd "$(dirname "$0")"
 
 echo "============================================"
-echo "  番茄小说一键下载器 - 环境清理"
+echo "  Fanqie Novel Downloader - Cleanup"
 echo "============================================"
 echo
-echo "将删除以下「运行时生成」的内容（源码文件不受影响）："
-echo "   [1] .venv / venv          虚拟环境"
-echo "   [2] __pycache__ / *.pyc   Python 字节码缓存"
-echo "   [3] downloads/*.txt       已导出的 TXT 文件"
-echo "   [4] .DS_Store / Thumbs.db 系统临时文件"
-echo "   [5] .fanqie_device.json   匿名设备 / 正文密钥缓存"
+echo "The following runtime-generated content will be deleted (source files are not affected):"
+echo "   [1] .venv / venv          virtual environment"
+echo "   [2] __pycache__ / *.pyc   Python bytecode cache"
+echo "   [3] downloads/*.txt       exported TXT files"
+echo "   [4] .DS_Store / Thumbs.db system temp files"
+echo "   [5] .fanqie_device.json   anonymous device / content key cache"
 echo
 
-printf "确认清理请输入 Y 后回车（直接回车取消）: "
+printf "Type Y and press Enter to confirm (press Enter alone to cancel): "
 CONFIRM=""
 read -r CONFIRM || true
 if [ "$CONFIRM" != "Y" ] && [ "$CONFIRM" != "y" ]; then
     echo
-    echo "已取消，未做任何修改。"
+    echo "Cancelled. Nothing was changed."
     exit 0
 fi
 
 echo
-echo "正在清理..."
+echo "Cleaning up..."
 
 if [ ! -e ".venv" ] && [ ! -e "venv" ]; then
-    echo "[1/5] 未发现虚拟环境，无需清理"
+    echo "[1/5] No virtual environment found, nothing to clean"
 fi
 
 for dir in .venv venv; do
     if [ -e "$dir" ]; then
         if rm -rf "$dir" 2>/dev/null; then
-            echo "[1/5] 已删除 $dir"
+            echo "[1/5] Deleted $dir"
         else
-            echo "[警告] $dir 删除失败，可能有程序正在使用它。"
-            echo "       请先关闭正在运行的服务窗口后重试。"
+            echo "[Warning] $dir could not be deleted; a program may be using it."
+            echo "       Close the running server window first, then try again."
         fi
     fi
 done
 
 find . -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null
-echo "[2/5] 已清理 __pycache__"
+echo "[2/5] Cleaned __pycache__"
 
 find . -type f -name '*.pyc' -delete 2>/dev/null
-echo "[2/5] 已清理 *.pyc"
+echo "[2/5] Cleaned *.pyc"
 
 if [ -d "downloads" ]; then
     find downloads -type f -name '*.txt' -delete 2>/dev/null
+    rm -rf downloads/.vi-jobs 2>/dev/null
 fi
-echo "[3/5] 已清空 downloads 目录中的 TXT"
+echo "[3/5] Removed TXT files and translation work files from the downloads directory"
 
 find . -type f \( -name '.DS_Store' -o -name 'Thumbs.db' \) -delete 2>/dev/null
-echo "[4/5] 已清理系统临时文件"
+echo "[4/5] Cleaned system temp files"
 
 device_cache_removed=0
 for f in .fanqie_device.json .fanqie_device.tmp; do
@@ -64,20 +65,20 @@ for f in .fanqie_device.json .fanqie_device.tmp; do
     fi
 done
 if [ "$device_cache_removed" -eq 1 ]; then
-    echo "[5/5] 已删除设备密钥缓存"
+    echo "[5/5] Deleted device key cache"
 else
-    echo "[5/5] 未发现设备密钥缓存，无需清理"
+    echo "[5/5] No device key cache found, nothing to clean"
 fi
 
 echo
 echo "============================================"
-echo "  [完成] 运行时环境与导出文件已清理，"
-echo "         项目已恢复到初始状态。"
+echo "  [Done] Runtime environment and exported files cleaned;"
+echo "         the project is back to its initial state."
 echo
-echo "  如需完全清理：关闭本终端，直接删除"
-echo "  整个文件夹即可。"
+echo "  For a full cleanup: close this terminal, then just delete"
+echo "  the whole folder."
 echo
-echo "  本工具不写注册表、不安装系统服务、"
-echo "  不修改全局 Python，删除文件夹后"
-echo "  系统不会留下任何残留。"
+echo "  This tool does not write to the registry, install system services,"
+echo "  or modify the global Python, so deleting the folder"
+echo "  leaves nothing behind on your system."
 echo "============================================"

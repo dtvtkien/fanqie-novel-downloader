@@ -1,30 +1,36 @@
 # -*- coding: utf-8 -*-
-"""章节抓取调度器。
+"""Chapter crawler/scheduler.
 
-数据通道
---------
-1. **APP 正文通道**（主力，可下全书）
+Data channels
+-------------
+1. **APP text channel** (primary, can download whole books)
    ``reading.snssdk.com/reading/reader/batch_full/v``
-   注册匿名设备 + 请求签名 + AES 解密后直接拿到**明文 XHTML 正文**，
-   App 独占书、会员/SVIP 章节都能取到全文，无需登录。详见 :mod:`core.appapi`。
+   Register an anonymous device + sign requests + AES-decrypt to get the
+   **plaintext XHTML body** directly. App-exclusive books and member/SVIP
+   chapters return full text, no login needed. See :mod:`core.appapi`.
 
-2. **落地页极速通道**（免登录）
+2. **Landing-page fast channel** (no login)
    ``GET https://api.fqnovel.com/novel_ug/share/landing_page``
-   返回书名 / 作者 / 评分 / 封面 / 简介 / 章节数，以及**前 10 章明文正文**。
-   这部分完全不含字体混淆，是 APP 通道不可用时的兜底。
+   Returns title / author / score / cover / intro / chapter count, plus the
+   **plaintext body of the first 10 chapters**. This has no font obfuscation
+   at all and is the fallback when the APP channel is unavailable.
 
-3. **PC 目录通道**
+3. **PC directory channel**
    ``GET https://fanqienovel.com/api/reader/directory/detail?bookId=...``
-   返回全书 itemId 与章节标题（App 独占书也能拿到目录）。
+   Returns every itemId and chapter title (works for App-exclusive books too).
 
-4. **PC 阅读器通道**（兜底）
+4. **PC reader channel** (fallback)
    ``GET https://fanqienovel.com/reader/{item_id}``
-   服务端直出正文 HTML，段落位于 ``.muye-reader-content p``，但正文被
-   ``awesome-font`` 私有区编码混淆，需交给 :mod:`core.decryptor` 解密。
+   The server renders the body HTML directly, with paragraphs under
+   ``.muye-reader-content p``, but the text is obfuscated with
+   ``awesome-font`` private-use-area encoding and must go through
+   :mod:`core.decryptor`.
 
-APP 通道不可用时（设备注册失败 / 网络受限）自动回退网页通道；
-网页通道对未登录用户只放前 10 章，此时 ``download_book`` 会明确返回
-失败章节与原因，不会静默丢章。
+When the APP channel is unavailable (device registration failed / network
+restricted) it falls back to the web channels. The web channel only serves
+the first 10 chapters to logged-out users, in which case ``download_book``
+explicitly returns the failed chapters and reasons instead of silently
+dropping chapters.
 """
 
 from __future__ import annotations
@@ -40,11 +46,11 @@ from typing import Callable, Iterable, Optional
 
 import requests
 
-try:  # 作为包导入（app.py / python -m core.crawler）
+try:  # imported as a package (app.py / python -m core.crawler)
     from .appapi import AppApiError, FanqieAppApi, parse_chapter_xhtml
     from .decryptor import decrypt_text, remaining_pua
     from .parser import ParseError, resolve_book_id
-except ImportError:  # 兼容 `python core/crawler.py` 直接运行自测
+except ImportError:  # supports running the self-test directly via `python core/crawler.py`
     import pathlib as _pathlib
 
     _sys_path = str(_pathlib.Path(__file__).resolve().parent.parent)
@@ -55,7 +61,7 @@ except ImportError:  # 兼容 `python core/crawler.py` 直接运行自测
     from core.parser import ParseError, resolve_book_id
 
 # --------------------------------------------------------------------------- #
-# 常量
+# Constants
 # --------------------------------------------------------------------------- #
 
 LANDING_API = "https://api.fqnovel.com/novel_ug/share/landing_page"
@@ -76,7 +82,7 @@ DESKTOP_UA = (
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DOWNLOAD_DIR = PROJECT_ROOT / "downloads"
 
-# Windows 文件名非法字符
+# Characters illegal in Windows filenames
 _ILLEGAL_FILENAME_RE = re.compile(r'[\\/:*?"<>|\r\n\t]+')
 _TAG_RE = re.compile(r"<[^>]+>")
 _P_RE = re.compile(r"<p(?:\s[^>]*)?>(.*?)</p>", re.IGNORECASE | re.DOTALL)
@@ -86,18 +92,21 @@ ProgressCallback = Callable[[int, int, str], None]
 
 
 class CrawlerError(Exception):
-    """抓取过程中的可展示错误。"""
+    """Displayable error raised during crawling."""
 
 
 class ChapterUnavailable(CrawlerError):
-    """单章不可抓取（App 独占、付费锁定、已下架等）。"""
+    """A single chapter cannot be fetched (App-exclusive, paid lock, removed, etc.)."""
 
 
 class CaptchaError(CrawlerError):
-    """触发了番茄的风控验证码中间页，需要冷却后再试。"""
+    """Fanqie's anti-bot captcha interstitial was triggered; cool down and retry later."""
 
 
-# 验证码中间页特征（响应体里同时出现多个才判定，避免误伤正常页面）
+# Captcha interstitial markers (several must appear in the response body to
+# count, to avoid false positives on normal pages).
+# NOTE: the Chinese marker below must stay Chinese because it matches Fanqie's
+# real page content.
 _CAPTCHA_BYTES = (
     "验证码中间页".encode("utf-8"),
     b"middle_page_loading",
@@ -106,7 +115,7 @@ _CAPTCHA_BYTES = (
 
 
 def _is_captcha_page(content: bytes) -> bool:
-    """判断响应是否为风控验证码中间页。"""
+    """Return whether the response is an anti-bot captcha interstitial."""
     if not content or len(content) > 80_000:
         return False
     if _CAPTCHA_BYTES[0] in content:
@@ -117,7 +126,7 @@ def _is_captcha_page(content: bytes) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# HTML 工具
+# HTML helpers
 # --------------------------------------------------------------------------- #
 
 def _strip_tags(fragment: str) -> str:
@@ -127,7 +136,7 @@ def _strip_tags(fragment: str) -> str:
 
 
 def clean_paragraphs(html_fragment: str) -> list[str]:
-    """把正文 HTML 片段拆成干净的段落列表（去标签 / 去空段 / 去零宽字符）。"""
+    """Split a body HTML fragment into clean paragraphs (strip tags / empty paragraphs / zero-width chars)."""
     if not html_fragment:
         return []
     paragraphs: list[str] = []
@@ -141,7 +150,7 @@ def clean_paragraphs(html_fragment: str) -> list[str]:
     if paragraphs:
         return paragraphs
 
-    # 没有 <p> 标签时的兜底：按换行切分
+    # Fallback when there are no <p> tags: split on newlines
     plain = _strip_tags(html_fragment)
     for line in plain.splitlines():
         line = line.replace("\u3000", " ").strip()
@@ -151,7 +160,7 @@ def clean_paragraphs(html_fragment: str) -> list[str]:
 
 
 def extract_reader_paragraphs(page_html: str) -> list[str]:
-    """从 PC reader 页面 HTML 中提取正文段落。"""
+    """Extract body paragraphs from the PC reader page HTML."""
     if not page_html:
         return []
     marker = "muye-reader-content noselect"
@@ -162,7 +171,7 @@ def extract_reader_paragraphs(page_html: str) -> list[str]:
         return []
 
     segment = page_html[index:index + 600_000]
-    # 正文容器结构：<div class="muye-reader-content noselect"><div><p>..</p>..</div></div>
+    # Body container structure: <div class="muye-reader-content noselect"><div><p>..</p>..</div></div>
     end = segment.find("</div></div>")
     if end > 0:
         segment = segment[:end + len("</div>")]
@@ -170,11 +179,11 @@ def extract_reader_paragraphs(page_html: str) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# 抓取器
+# Crawler
 # --------------------------------------------------------------------------- #
 
 class FanqieCrawler:
-    """番茄小说抓取调度器（线程不安全，每个下载任务用一个实例即可）。"""
+    """Fanqie novel crawler/scheduler (not thread-safe; use one instance per download task)."""
 
     def __init__(self, timeout: int = 20, retries: int = 3, delay: float = 0.3,
                  use_app_api: bool = True, app_api_interval: float = 6.0,
@@ -182,7 +191,7 @@ class FanqieCrawler:
         self.timeout = timeout
         self.retries = max(1, retries)
         self.delay = max(0.0, delay)
-        # APP 正文接口：可下载全书（含 App 独占 / 会员章节），失败时回退网页通道
+        # APP text API: can download whole books (including App-exclusive / member chapters); falls back to the web channels on failure
         self.use_app_api = bool(use_app_api)
         self.app_api_interval = max(0.0, float(app_api_interval))
         self._app_api: Optional[FanqieAppApi] = app_api
@@ -195,15 +204,16 @@ class FanqieCrawler:
             "Accept": ("text/html,application/xhtml+xml,application/xml;q=0.9,"
                        "image/avif,image/webp,*/*;q=0.8"),
         })
-        # 可选：用户自己的番茄登录 Cookie（环境变量 FANQIE_COOKIE），
-        # 登录后可解锁会员章节的全文试读范围，未登录时只影响 VIP 章节。
+        # Optional: the user's own Fanqie login cookie (env var FANQIE_COOKIE).
+        # Logging in unlocks the full-text preview range of member chapters;
+        # when logged out, only VIP chapters are affected.
         cookie = (os.environ.get("FANQIE_COOKIE") or "").strip()
         if cookie:
             self.session.headers["Cookie"] = cookie
         self._book_cache: dict[str, dict] = {}
         self._pc_available_cache: dict[str, bool] = {}
 
-    # ---------------------------------------------------------------- 基础请求
+    # ---------------------------------------------------------------- basic requests
     def _request(self, method: str, url: str, *, mobile: bool = False,
                  **kwargs) -> requests.Response:
         headers = dict(kwargs.pop("headers", {}) or {})
@@ -216,10 +226,10 @@ class FanqieCrawler:
                 response = self.session.request(
                     method, url, timeout=self.timeout, headers=headers, **kwargs)
                 if _is_captcha_page(response.content):
-                    raise CaptchaError("触发番茄风控验证码，请稍后重试")
+                    raise CaptchaError("Fanqie anti-bot captcha triggered, please retry later")
                 if response.status_code in (429, 500, 502, 503, 504):
                     last_error = CrawlerError(
-                        f"服务端返回 {response.status_code}")
+                        f"Server returned {response.status_code}")
                     time.sleep(0.6 * (attempt + 1))
                     continue
                 return response
@@ -228,25 +238,25 @@ class FanqieCrawler:
             except requests.exceptions.RequestException as exc:
                 last_error = exc
                 time.sleep(0.5 * (attempt + 1))
-        raise CrawlerError(f"网络请求失败：{last_error}") from None
+        raise CrawlerError(f"Network request failed: {last_error}") from None
 
     def _get_json(self, url: str, *, mobile: bool = False, **kwargs) -> dict:
         response = self._request("GET", url, mobile=mobile, **kwargs)
         try:
             return response.json()
         except ValueError:
-            raise CrawlerError("接口返回了非 JSON 数据，可能触发了风控") from None
+            raise CrawlerError("API returned non-JSON data; anti-bot protection may have been triggered") from None
 
     def _get_app_api(self) -> FanqieAppApi:
-        """惰性创建 APP 正文客户端（首次调用会注册匿名设备）。"""
+        """Lazily create the APP text client (the first call registers an anonymous device)."""
         if self._app_api is None:
             self._app_api = FanqieAppApi(timeout=max(20, self.timeout),
                                          interval=self.app_api_interval)
         return self._app_api
 
-    # ---------------------------------------------------------------- 元数据
+    # ---------------------------------------------------------------- metadata
     def _fetch_landing_data(self, book_id: str) -> dict:
-        """请求落地页接口，返回 book_data（含前 10 章明文）。"""
+        """Request the landing-page API and return book_data (including the plaintext of the first 10 chapters)."""
         if book_id in self._book_cache:
             return self._book_cache[book_id]
         params = {
@@ -260,15 +270,15 @@ class FanqieCrawler:
         err_no = payload.get("err_no")
         if err_no not in (None, 0):
             raise CrawlerError(
-                f"书籍信息获取失败（err_no={err_no}）：{payload.get('err_tips') or ''}")
+                f"Failed to get book info (err_no={err_no}): {payload.get('err_tips') or ''}")
         book_data = (payload.get("data") or {}).get("book_data")
         if not book_data or not book_data.get("title"):
-            raise CrawlerError("没有找到这本书，可能已下架或 book_id 不正确")
+            raise CrawlerError("Book not found; it may have been removed or the book_id is incorrect")
         self._book_cache[book_id] = book_data
         return book_data
 
     def check_pc_available(self, book_id: str) -> bool:
-        """PC 端是否有阅读页（App 独占书返回 False）。"""
+        """Whether the PC site has a reader page (False for App-exclusive books)."""
         if book_id in self._pc_available_cache:
             return self._pc_available_cache[book_id]
         available = False
@@ -282,7 +292,7 @@ class FanqieCrawler:
         return available
 
     def fetch_metadata(self, book_id: str) -> dict:
-        """获取书籍元数据（解析接口用）。"""
+        """Get book metadata (used by the parse endpoint)."""
         book_data = self._fetch_landing_data(book_id)
         author = book_data.get("author") or {}
         try:
@@ -294,16 +304,16 @@ class FanqieCrawler:
         except (TypeError, ValueError):
             word_count = 0
         creation_status = book_data.get("creation_status")
-        serial_status = {0: "已完结", 1: "连载中"}.get(creation_status, "未知状态")
+        serial_status = {0: "Completed", 1: "Ongoing"}.get(creation_status, "Unknown")
         first_chapters = book_data.get("first_chapters_content") or []
-        # 启用 APP 接口时可下载全书；否则只有落地页前 10 章
+        # With the APP API enabled the whole book is downloadable; otherwise only the first 10 landing-page chapters
         available_chapters = chapter_count if (self.use_app_api and chapter_count) \
             else len(first_chapters)
         return {
             "book_id": book_id,
-            "title": book_data.get("title") or "未知书名",
-            "author": author.get("name") or "未知作者",
-            "score": str(book_data.get("score") or "暂无"),
+            "title": book_data.get("title") or "Unknown title",
+            "author": author.get("name") or "Unknown author",
+            "score": str(book_data.get("score") or "N/A"),
             "cover_url": book_data.get("cover_url") or "",
             "intro": (book_data.get("intro") or "").strip(),
             "word_count": word_count,
@@ -316,9 +326,9 @@ class FanqieCrawler:
             "reading_count_text": book_data.get("reading_count_text") or "",
         }
 
-    # ---------------------------------------------------------------- 目录
+    # ---------------------------------------------------------------- directory
     def fetch_chapter_list(self, book_id: str) -> list[dict]:
-        """获取全书章节列表，元素：``{index, item_id, title, locked}``。"""
+        """Get the full chapter list; each element: ``{index, item_id, title, locked}``。"""
         try:
             payload = self._get_json(DIRECTORY_API,
                                      params={"bookId": book_id})
@@ -341,7 +351,7 @@ class FanqieCrawler:
                                    or item.get("isPaidPublication")),
                 })
 
-        # 目录接口偶发只给 allItemIds 时兜底
+        # Fallback for when the directory API occasionally returns only allItemIds
         if not chapters:
             all_ids = data.get("allItemIds") or []
             landing = self._book_cache.get(book_id) or {}
@@ -350,60 +360,62 @@ class FanqieCrawler:
                 chapters.append({
                     "index": i + 1,
                     "item_id": str(item_id),
-                    "title": titles[i] if i < len(titles) else f"第{i + 1}章",
+                    "title": titles[i] if i < len(titles) else f"Chapter {i + 1}",
                     "locked": False,
                 })
 
         if not chapters:
-            # 目录彻底失败：至少让落地页前 10 章可下载
+            # Directory failed completely: at least keep the first 10 landing-page chapters downloadable
             landing = self._fetch_landing_data(book_id)
             for i, title in enumerate(landing.get("item_names") or []):
                 chapters.append({"index": i + 1, "item_id": None,
                                  "title": title, "locked": False})
         return chapters
 
-    # ---------------------------------------------------------------- 正文
+    # ---------------------------------------------------------------- body text
     def fetch_chapter_text(self, item_id: str) -> str:
-        """抓取单章并解密，返回以 ``\\n`` 连接的段落文本。"""
+        """Fetch and decrypt a single chapter; return the paragraphs joined by ``\\n``."""
         if not item_id:
-            raise ChapterUnavailable("缺少章节 item_id")
+            raise ChapterUnavailable("Missing chapter item_id")
         url = READER_PAGE.format(item_id=item_id)
         response = self._request("GET", url)
         if response.status_code == 404:
-            raise ChapterUnavailable("PC 端未上架（可能为 App 独占章节）")
+            raise ChapterUnavailable("Not available on PC (may be an App-exclusive chapter)")
         if response.status_code != 200:
-            raise CrawlerError(f"章节页返回 {response.status_code}")
+            raise CrawlerError(f"Chapter page returned {response.status_code}")
 
-        # 会员 / SVIP 章节：页面只给几段试读并提示下载 App / 登录，免登录拿不到全文
+        # Member / SVIP chapters: the page only gives a few preview paragraphs and prompts to download the App / log in, so full text is unavailable without login.
+        # NOTE: the Chinese markers below must stay Chinese because they match Fanqie's page content.
         if ("muye-to-vip" in response.text
                 or "扫码下载APP免费读" in response.text
                 or "会员登录后" in response.text):
-            raise ChapterUnavailable("会员/付费章节，免登录模式无法获取全文")
+            raise ChapterUnavailable("Member/paid chapter: full text is not available without login")
 
         paragraphs = extract_reader_paragraphs(response.text)
         if not paragraphs:
             if "no-content" in response.text:
-                raise ChapterUnavailable("PC 端暂无正文（App 独占）")
-            raise CrawlerError("章节正文为空")
+                raise ChapterUnavailable("No body text on PC (App-exclusive)")
+            raise CrawlerError("Chapter body is empty")
 
         plain = decrypt_text("\n".join(paragraphs))
         leftover = remaining_pua(plain)
         if leftover:
             raise CrawlerError(
-                f"字体映射未覆盖 {len(leftover)} 个字符，可能是字体已更新")
+                f"Font map does not cover {len(leftover)} characters; the font may have been updated")
         return plain
 
-    # ---------------------------------------------------------------- 下载
+    # ---------------------------------------------------------------- download
     def download_book(self, book_id: str,
                       progress_callback: Optional[ProgressCallback] = None,
                       output_dir: Optional[str | os.PathLike] = None) -> dict:
-        """下载整本书并导出 TXT。
+        """Download the whole book and export it as TXT.
 
         Args:
-            book_id: 番茄 book_id。
-            progress_callback: ``callback(current, total, chapter_title)``，
-                每完成一章回调一次（失败章节也会回调，便于前端展示进度）。
-            output_dir: 导出目录，默认项目根目录 ``downloads/``。
+            book_id: Fanqie book_id.
+            progress_callback: ``callback(current, total, chapter_title)``,
+                called once per finished chapter (failed chapters also
+                trigger it so the front end can show progress).
+            output_dir: Export directory; defaults to the project root's ``downloads/``.
 
         Returns:
             dict: ``{success, filename, path, title, total, downloaded, failed,
@@ -419,13 +431,13 @@ class FanqieCrawler:
         chapters = self.fetch_chapter_list(book_id)
         total = max(len(chapters), landing_available, metadata["chapter_count"], 1)
         if len(chapters) < total:
-            # 目录不全时用落地页章节标题补齐（正文仍按落地页处理）
+            # When the directory is incomplete, fill in with landing-page chapter titles (body still comes from the landing page)
             titles = book_data.get("item_names") or []
             for i in range(len(chapters), total):
                 chapters.append({
                     "index": i + 1,
                     "item_id": None,
-                    "title": titles[i] if i < len(titles) else f"第{i + 1}章",
+                    "title": titles[i] if i < len(titles) else f"Chapter {i + 1}",
                     "locked": False,
                 })
 
@@ -434,12 +446,12 @@ class FanqieCrawler:
 
         if progress_callback:
             try:
-                progress_callback(0, total, "正在准备下载…")
+                progress_callback(0, total, "Preparing download...")
             except Exception:
                 pass
 
         # ------------------------------------------------------------------
-        # 通道一：APP 接口（可下全书，含 App 独占 / 会员章节）
+        # Channel 1: APP API (whole book, including App-exclusive / member chapters)
         # ------------------------------------------------------------------
         app_paragraphs: dict[str, list[str]] = {}
         app_titles: dict[str, str] = {}
@@ -486,12 +498,12 @@ class FanqieCrawler:
                 except AppApiError as exc:
                     app_error = str(exc)
                     self._app_api_error = app_error
-                except Exception as exc:  # 兜底：任何异常都不阻断网页通道
+                except Exception as exc:  # Catch-all: no exception may block the web channels
                     app_error = f"{type(exc).__name__}: {exc}"
                     self._app_api_error = app_error
 
         # ------------------------------------------------------------------
-        # 通道二：网页通道（落地页前 10 章明文 + PC reader）
+        # Channel 2: web channels (plaintext of the first 10 landing-page chapters + PC reader)
         # ------------------------------------------------------------------
         app_only_skipped = False
         pc_404_streak = 0
@@ -507,26 +519,26 @@ class FanqieCrawler:
 
         for chapter in chapters:
             index = chapter["index"]
-            chapter_title = chapter["title"] or f"第{index}章"
+            chapter_title = chapter["title"] or f"Chapter {index}"
             item_id = chapter.get("item_id")
             paragraphs: list[str] = []
             error: Optional[str] = None
 
             if item_id and item_id in app_paragraphs:
-                # APP 接口已拿到正文（明文，无需字体解密）
+                # The APP API returned the body (plaintext, no font decryption needed)
                 paragraphs = app_paragraphs[item_id]
                 if app_titles.get(item_id):
                     chapter_title = app_titles[item_id]
             elif index <= landing_available and landing_chapters[index - 1]:
-                # 落地页明文通道（前 10 章）
+                # Landing-page plaintext channel (first 10 chapters)
                 paragraphs = landing_chapters[index - 1]
             elif captcha_stopped:
-                error = "触发番茄风控验证码，已跳过（请稍后重试）"
+                error = "Fanqie anti-bot captcha triggered, skipped (retry later)"
             elif app_only_skipped:
-                error = "该书为 App 独占，PC 端无正文"
+                error = "This book is App-exclusive; no body text on PC"
             elif vip_gate_detected and chapter.get("locked"):
-                # 已确认整本书的 VIP 章节被拦截：剩余锁定章节直接标记，不再空跑
-                error = "会员/付费章节，免登录模式无法获取全文"
+                # Confirmed the book's VIP chapters are blocked: mark the remaining locked chapters directly instead of trying them
+                error = "Member/paid chapter: full text is not available without login"
                 locked_failed += 1
             elif item_id:
                 if not pc_available:
@@ -540,7 +552,7 @@ class FanqieCrawler:
                     vip_gate_streak = 0
                 except ChapterUnavailable as exc:
                     error = str(exc)
-                    if "会员" in error or "付费" in error:
+                    if "Member/paid" in error:
                         locked_failed += 1
                         vip_gate_streak += 1
                         if vip_gate_streak >= 3:
@@ -553,22 +565,22 @@ class FanqieCrawler:
                     captcha_hits += 1
                     if captcha_hits >= 2:
                         captcha_stopped = True
-                        error = "触发番茄风控验证码，已停止下载，请稍后重试"
+                        error = "Fanqie anti-bot captcha triggered, download stopped, please retry later"
                     else:
                         error = str(exc)
-                        time.sleep(8.0)  # 冷却后下一章再试
+                        time.sleep(8.0)  # cool down, then try the next chapter
                 except CrawlerError as exc:
                     error = str(exc)
                 time.sleep(self.delay + random.uniform(0, 0.06))
             else:
-                error = "该章节没有可用的正文来源"
+                error = "No body text source available for this chapter"
 
             if paragraphs:
                 downloaded += 1
                 output.append(self._format_chapter(chapter_title, paragraphs))
             else:
                 failed.append({"index": index, "title": chapter_title,
-                               "reason": error or "内容为空"})
+                               "reason": error or "Empty content"})
 
             if progress_callback and item_id not in app_emitted:
                 try:
@@ -586,40 +598,40 @@ class FanqieCrawler:
         path.write_text(content, encoding="utf-8-sig", newline="\n")
 
         if captcha_stopped:
-            message = (f"下载中断：触发番茄风控验证码，已导出 {downloaded}/{total} 章，"
-                       f"请等待几分钟后重试")
+            message = (f"Download interrupted: Fanqie anti-bot captcha triggered; exported {downloaded}/{total} chapters. "
+                       f"Please wait a few minutes and retry.")
             success = downloaded > 0
         elif downloaded == 0:
             if app_error:
-                message = f"APP 接口不可用（{app_error}），网页接口也没有抓到正文，请稍后重试"
+                message = f"APP API unavailable ({app_error}) and the web API fetched no body text either; please retry later"
             else:
-                message = "没有抓到任何章节正文，请稍后重试或换一本书"
+                message = "No chapter body text was fetched; retry later or try another book"
             success = False
         elif downloaded >= total:
-            message = f"下载完成，共 {downloaded} 章"
+            message = f"Download complete: {downloaded} chapters"
             success = True
         elif app_used:
-            message = (f"已导出 {downloaded}/{total} 章，"
-                       f"{len(failed)} 章未获取，可稍后重试失败章节")
+            message = (f"Exported {downloaded}/{total} chapters; "
+                       f"{len(failed)} not fetched, you can retry the failed chapters later")
             success = True
         elif not pc_available:
-            message = (f"该书为 App 独占，PC 端仅提供前 {landing_available} 章试读，"
-                       f"已导出可获取的 {downloaded} 章")
+            message = (f"This book is App-exclusive; the PC site only previews the first {landing_available} chapters. "
+                       f"Exported the {downloaded} available chapters")
             success = True
         elif locked_failed and locked_failed == len(failed):
-            message = (f"已导出 {downloaded}/{total} 章，"
-                       f"{locked_failed} 章为会员/付费章节（免登录无法获取）")
+            message = (f"Exported {downloaded}/{total} chapters; "
+                       f"{locked_failed} are member/paid chapters (unavailable without login)")
             success = True
         elif locked_failed:
-            message = (f"已导出 {downloaded}/{total} 章，"
-                       f"{len(failed)} 章不可用（其中 {locked_failed} 章为会员/付费章节）")
+            message = (f"Exported {downloaded}/{total} chapters; "
+                       f"{len(failed)} unavailable ({locked_failed} of them member/paid chapters)")
             success = True
         else:
-            message = f"下载完成 {downloaded}/{total} 章，{len(failed)} 章失败"
+            message = f"Download complete: {downloaded}/{total} chapters, {len(failed)} failed"
             success = True
 
         if app_error and downloaded > 0 and not captcha_stopped:
-            message = f"APP 接口不可用（{app_error}），已回退网页接口：{message}"
+            message = f"APP API unavailable ({app_error}); fell back to the web API: {message}"
 
         return {
             "success": success,
@@ -636,7 +648,7 @@ class FanqieCrawler:
             "message": message,
         }
 
-    # ---------------------------------------------------------------- 排版
+    # ---------------------------------------------------------------- formatting
     @staticmethod
     def _format_chapter(title: str, paragraphs: Iterable[str]) -> str:
         body = "\n\n".join(f"\u3000\u3000{para.strip()}" for para in paragraphs
@@ -648,52 +660,52 @@ class FanqieCrawler:
                      total: int, landing_available: int,
                      failed: list[dict]) -> str:
         word_count = metadata.get("word_count") or 0
-        if word_count >= 100_000_000:
-            word_text = f"{word_count / 100_000_000:.2f} 亿字"
-        elif word_count >= 10_000:
-            word_text = f"{word_count / 10_000:.1f} 万字"
+        if word_count >= 1_000_000:
+            word_text = f"{word_count / 1_000_000:.2f}M words"
+        elif word_count >= 1_000:
+            word_text = f"{word_count / 1_000:.1f}K words"
         else:
-            word_text = f"{word_count} 字"
+            word_text = f"{word_count} words"
 
-        exported = f"{downloaded}/{total} 章"
+        exported = f"{downloaded}/{total} chapters"
         if failed and downloaded < total:
-            exported += f"（{len(failed)} 章不可用）"
+            exported += f" ({len(failed)} unavailable)"
 
         lines = [
             "=" * 46,
-            f"书名：{metadata.get('title', '未知书名')}",
-            f"作者：{metadata.get('author', '未知作者')}",
-            f"评分：{metadata.get('score', '暂无')}",
-            f"字数：{word_text}",
-            f"状态：{metadata.get('serial_status', '未知')}",
-            f"章节：共 {total} 章，已导出 {exported}",
+            f"Title: {metadata.get('title', 'Unknown title')}",
+            f"Author: {metadata.get('author', 'Unknown author')}",
+            f"Score: {metadata.get('score', 'N/A')}",
+            f"Word count: {word_text}",
+            f"Status: {metadata.get('serial_status', 'Unknown')}",
+            f"Chapters: {total} in total, {exported} exported",
             "=" * 46,
             "",
         ]
         intro = (metadata.get("intro") or "").strip()
         if intro:
-            lines.extend(["【内容简介】", intro, "", "-" * 46, ""])
+            lines.extend(["【Synopsis】", intro, "", "-" * 46, ""])
         lines.extend(chapters)
         lines.append("=" * 46)
-        lines.append("由 fanqie-novel-downloader 导出")
+        lines.append("Exported by fanqie-novel-downloader")
         lines.append("=" * 46)
         return "\n".join(lines)
 
     @staticmethod
     def _safe_filename(name: str) -> str:
-        cleaned = _ILLEGAL_FILENAME_RE.sub("_", name or "未命名").strip(" .")
-        cleaned = cleaned[:80] or "未命名"
+        cleaned = _ILLEGAL_FILENAME_RE.sub("_", name or "Untitled").strip(" .")
+        cleaned = cleaned[:80] or "Untitled"
         return cleaned
 
 
 # --------------------------------------------------------------------------- #
-# 便捷函数
+# Convenience functions
 # --------------------------------------------------------------------------- #
 
 def download_book(book_id: str,
                   progress_callback: Optional[ProgressCallback] = None,
                   output_dir: Optional[str | os.PathLike] = None) -> dict:
-    """模块级快捷入口，内部自建 :class:`FanqieCrawler`。"""
+    """Module-level shortcut; builds a :class:`FanqieCrawler` internally."""
     return FanqieCrawler().download_book(
         book_id, progress_callback=progress_callback, output_dir=output_dir)
 
@@ -701,13 +713,13 @@ def download_book(book_id: str,
 def download_by_input(text: str,
                       progress_callback: Optional[ProgressCallback] = None,
                       output_dir: Optional[str | os.PathLike] = None) -> dict:
-    """从分享文案 / 链接一步到位下载。"""
+    """Download in one step from share text / a link."""
     book_id = resolve_book_id(text)
     return download_book(book_id, progress_callback, output_dir)
 
 
 # --------------------------------------------------------------------------- #
-# 自测：python core/crawler.py
+# Self-test: python core/crawler.py
 # --------------------------------------------------------------------------- #
 
 def _self_test() -> int:
@@ -716,22 +728,22 @@ def _self_test() -> int:
     try:
         metadata = crawler.fetch_metadata(book_id)
     except (CrawlerError, ParseError) as exc:
-        print(f"[FAIL] 元数据获取失败：{exc}")
+        print(f"[FAIL] Failed to get metadata: {exc}")
         return 1
 
-    print("书名：", metadata["title"])
-    print("作者：", metadata["author"])
-    print("评分：", metadata["score"])
-    print("字数：", metadata["word_count"])
-    print("章节数：", metadata["chapter_count"])
-    print("PC 可读：", metadata["pc_available"])
-    print("可下载章节：", metadata["available_chapters"])
+    print("Title:", metadata["title"])
+    print("Author:", metadata["author"])
+    print("Score:", metadata["score"])
+    print("Word count:", metadata["word_count"])
+    print("Chapter count:", metadata["chapter_count"])
+    print("PC readable:", metadata["pc_available"])
+    print("Downloadable chapters:", metadata["available_chapters"])
     print("-" * 60)
 
     book_data = crawler._fetch_landing_data(book_id)
     fragments = book_data.get("first_chapters_content") or []
     if not fragments:
-        print("[FAIL] 落地页没有返回前 10 章正文")
+        print("[FAIL] Landing page returned no body text for the first 10 chapters")
         return 1
 
     total_pua = 0
@@ -741,43 +753,43 @@ def _self_test() -> int:
         leftover = remaining_pua(text)
         total_pua += len(leftover)
         head = text.replace("\n", " ")[:60]
-        print(f"第 {i + 1} 章：{len(paragraphs)} 段 | {head}…")
+        print(f"Chapter {i + 1}: {len(paragraphs)} paragraphs | {head}...")
         if leftover:
-            print(f"  [WARN] 仍有 PUA 字符：{[hex(ord(c)) for c in leftover[:5]]}")
+            print(f"  [WARN] PUA characters remain: {[hex(ord(c)) for c in leftover[:5]]}")
 
     if total_pua:
-        print(f"[FAIL] 解密后仍有 {total_pua} 个 PUA 字符")
+        print(f"[FAIL] {total_pua} PUA characters remain after decryption")
         return 1
     print("-" * 60)
-    print("[OK] 前 10 章明文获取与字体解密正常，无 PUA 残留")
+    print("[OK] First 10 chapters: plaintext fetch and font decryption OK, no PUA left")
 
-    # APP 正文通道：抽 3 章验证（App 独占 / 会员章节也走这里）
+    # APP text channel: verify with 3 sampled chapters (App-exclusive / member chapters also go through here)
     try:
         api = crawler._get_app_api()
         api.ensure_ready()
-        print(f"[OK] APP 匿名设备就绪：{api.device['device_id']}，"
-              f"密钥版本 {api.key_version}")
+        print(f"[OK] APP anonymous device ready: {api.device['device_id']}, "
+              f"key version {api.key_version}")
         chapters = crawler.fetch_chapter_list(book_id)
         ids = [c["item_id"] for c in chapters[:3] if c.get("item_id")]
         raw = api.fetch_chapters(ids, book_id) if ids else {}
         if not raw:
-            print("[FAIL] APP 接口没有返回正文")
+            print("[FAIL] APP API returned no body text")
             return 1
         app_pua = 0
         for item_id in ids:
             title_text, paragraphs = parse_chapter_xhtml(raw.get(item_id, ""))
             text = "\n".join(paragraphs)
             app_pua += len(remaining_pua(text))
-            print(f"  APP 第 {chapters[ids.index(item_id)]['index']} 章："
-                  f"{title_text} | {len(paragraphs)} 段")
+            print(f"  APP chapter {chapters[ids.index(item_id)]['index']}: "
+                  f"{title_text} | {len(paragraphs)} paragraphs")
         if app_pua:
-            print(f"[FAIL] APP 正文仍有 {app_pua} 个 PUA 字符")
+            print(f"[FAIL] APP body still has {app_pua} PUA characters")
             return 1
-        print("[OK] APP 接口正文获取与解密正常（可下全书）")
+        print("[OK] APP API body fetch and decryption OK (whole book downloadable)")
     except AppApiError as exc:
-        print(f"[WARN] APP 接口不可用，将回退网页通道：{exc}")
+        print(f"[WARN] APP API unavailable, falling back to the web channels: {exc}")
     print("-" * 60)
-    print("[OK] 自测通过")
+    print("[OK] Self-test passed")
     return 0
 
 

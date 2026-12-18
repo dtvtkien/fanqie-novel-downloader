@@ -1,25 +1,30 @@
 # -*- coding: utf-8 -*-
-"""番茄小说动态字体（awesome-font）逆向解密内核。
+"""Reverse-engineered decryption core for Fanqie Novel's dynamic font (awesome-font).
 
-原理
-----
-PC 端 reader 页面使用字节跳动自建的 ``awesome-font`` 子集字体，把高频汉字 /
-数字 / 字母的 Unicode 码点重映射到私有区（PUA，U+E000 - U+F8FF）。页面 HTML
-里拿到的是 PUA 字符，浏览器靠该字体渲染出正常字形；直接抓取 HTML 得到的是
-乱码，必须把 PUA 码点洗回真实字符。
+How it works
+------------
+The PC reader page uses a ByteDance-built ``awesome-font`` subset font that
+remaps the Unicode code points of common Chinese characters / digits / letters
+into the private use area (PUA, U+E000 - U+F8FF). The page HTML contains PUA
+characters and the browser renders normal glyphs through that font; scraping
+the HTML directly yields garbled text, so PUA code points must be mapped back
+to the real characters.
 
-映射来源与可信度
-----------------
-* 线上字体文件固定为 ``awesome-font/c/dc027189e0ba4cd.woff2``（全局同一份，
-  与书籍、章节无关），共 362 个 PUA 字形。
-* 本表通过「落地页明文前 10 章 × PC reader 混淆正文」逐字符对齐得到 ground
-  truth（5 本书、291 组无冲突配对），再与字体字形轮廓交叉校验补全，362 项
-  全部覆盖，实测解码后 PUA 残留为 0。
-* 原需求文档中的示例表存在少量错位（例如 58406 实为「命」而非「到」），
-  以本表为准。
+Mapping source and reliability
+------------------------------
+* The online font file is fixed at ``awesome-font/c/dc027189e0ba4cd.woff2``
+  (a single global copy, independent of book and chapter) with 362 PUA glyphs.
+* This table was built by aligning, character by character, the plaintext of
+  the first 10 landing-page chapters against the obfuscated text from the PC
+  reader to get ground truth (5 books, 291 conflict-free pairs), then
+  cross-checking against the font glyph outlines to fill the gaps. All 362
+  entries are covered, and measured PUA leftovers after decoding are 0.
+* The example table in the original requirements document has a few
+  misalignments (e.g. 58406 is actually 「命」, not 「到」); this table takes
+  precedence.
 
-用法
-----
+Usage
+-----
 >>> from core.decryptor import decrypt_text
 >>> decrypt_text("\ue423乾皇朝")   # doctest: +SKIP
 '大乾皇朝'
@@ -29,12 +34,12 @@ from __future__ import annotations
 
 import re
 
-# PUA 区间
+# PUA range
 PUA_START = 0xE000
 PUA_END = 0xF8FF
 PUA_RE = re.compile("[\ue000-\uf8ff]")
 
-# 完整字体映射表（PUA 十进制码点 -> 真实字符），362 项全覆盖
+# Full font map (PUA code point -> real character), all 362 entries covered
 FONT_MAP: dict[int, str] = {
     0xE3E8: 'D',  # 58344
     0xE3E9: '在',  # 58345
@@ -400,20 +405,21 @@ FONT_MAP: dict[int, str] = {
     0xE55B: '任',  # 58715
 }
 
-# 兼容需求文档中的「十进制字符串键」写法，便于外部脚本直接复用
+# Compatible with the "decimal string key" form from the requirements document, so external scripts can reuse it directly
 FONT_MAP_DECIMAL: dict[str, str] = {str(k): v for k, v in FONT_MAP.items()}
 
 
 def is_pua(char: str) -> bool:
-    """判断单个字符是否落在 Unicode 私有区。"""
+    """Return whether a single character falls in the Unicode private use area."""
     return len(char) == 1 and PUA_START <= ord(char) <= PUA_END
 
 
 def decrypt_text(text: str) -> str:
-    """把包含 PUA 混淆字符的文本还原为可读明文。
+    """Restore text containing PUA-obfuscated characters to readable plaintext.
 
-    未命中的字符（正常中文、标点、换行等）原样保留，保证幂等：对已解密的
-    文本再次调用不会产生副作用。
+    Characters without a mapping (normal Chinese, punctuation, newlines, etc.)
+    are kept as is, which makes this idempotent: calling it again on already
+    decrypted text has no side effects.
     """
     if not text:
         return ""
@@ -423,12 +429,12 @@ def decrypt_text(text: str) -> str:
 
 
 def has_obfuscation(text: str) -> bool:
-    """文本中是否仍含有 PUA 混淆字符。"""
+    """Return whether the text still contains PUA-obfuscated characters."""
     return bool(text) and bool(PUA_RE.search(text))
 
 
 def remaining_pua(text: str) -> list[str]:
-    """返回文本中仍未映射的 PUA 字符（去重、按出现顺序）。"""
+    """Return the PUA characters in the text that are still unmapped (deduplicated, in order of appearance)."""
     seen: list[str] = []
     for ch in text:
         if is_pua(ch) and ch not in seen:
@@ -437,10 +443,11 @@ def remaining_pua(text: str) -> list[str]:
 
 
 def register_font_map(mapping: dict[int, str]) -> None:
-    """注册 / 覆盖额外的字体映射。
+    """Register / override extra font mappings.
 
-    当番茄更新 ``awesome-font`` 版本（字体文件名 hash 变化）时，可在运行时
-    先抓取新字体做比对，再把增量映射注册进来，无需改代码。
+    When Fanqie updates the ``awesome-font`` version (the font file name hash
+    changes), you can fetch the new font at runtime, compare it, and register
+    the incremental mappings here without changing code.
     """
     for codepoint, char in mapping.items():
         if PUA_START <= int(codepoint) <= PUA_END:
@@ -459,6 +466,6 @@ if __name__ == "__main__":
     print(plain)
     leftover = remaining_pua(plain)
     if leftover:
-        print("仍有未映射 PUA:", leftover)
+        print("Unmapped PUA characters remain:", leftover)
         raise SystemExit(1)
-    print("\n[OK] 解密完成，无 PUA 残留")
+    print("\n[OK] Decryption complete, no PUA left")

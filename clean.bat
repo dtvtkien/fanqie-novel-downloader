@@ -1,65 +1,66 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableExtensions
-title 番茄小说一键下载器 - 环境清理
+title Fanqie Novel Downloader - Cleanup
 cd /d "%~dp0"
 
 echo ============================================
-echo   番茄小说一键下载器 - 环境清理
+echo   Fanqie Novel Downloader - Cleanup
 echo ============================================
 echo.
-echo 将删除以下「运行时生成」的内容（源码文件不受影响）：
-echo    [1] .venv / venv          虚拟环境
-echo    [2] __pycache__ / *.pyc   Python 字节码缓存
-echo    [3] downloads\*.txt       已导出的 TXT 文件
-echo    [4] .DS_Store / Thumbs.db 系统临时文件
-echo    [5] .fanqie_device.json   匿名设备 / 正文密钥缓存
+echo The following runtime-generated content will be deleted (source files are not affected):
+echo    [1] .venv / venv          virtual environment
+echo    [2] __pycache__ / *.pyc   Python bytecode cache
+echo    [3] downloads\*.txt       exported TXT files
+echo    [4] .DS_Store / Thumbs.db system temp files
+echo    [5] .fanqie_device.json   anonymous device / content key cache
 echo.
-set /p "CONFIRM=确认清理请输入 Y 后回车（直接回车取消）: "
+set /p "CONFIRM=Type Y and press Enter to confirm (press Enter alone to cancel): "
 if /i not "%CONFIRM%"=="Y" (
     echo.
-    echo 已取消，未做任何修改。
+    echo Cancelled. Nothing was changed.
     echo.
     pause
     exit /b 0
 )
 
 echo.
-echo 正在清理...
+echo Cleaning up...
 
-if not exist ".venv" if not exist "venv" echo [1/5] 未发现虚拟环境，无需清理
+if not exist ".venv" if not exist "venv" echo [1/5] No virtual environment found, nothing to clean
 
 if exist ".venv" (
     rmdir /s /q ".venv" 2>nul
     if exist ".venv" (
-        echo [警告] .venv 删除失败，可能有程序正在使用它。
-        echo        请先关闭正在运行的服务窗口（run.bat）后重试。
+        echo [Warning] .venv could not be deleted; a program may be using it.
+        echo        Close the running server window (run.bat^) first, then try again.
     ) else (
-        echo [1/5] 已删除 .venv
+        echo [1/5] Deleted .venv
     )
 )
 if exist "venv" (
     rmdir /s /q "venv" 2>nul
     if exist "venv" (
-        echo [警告] venv 删除失败，请关闭占用程序后重试。
+        echo [Warning] venv could not be deleted. Close any program using it and try again.
     ) else (
-        echo [1/5] 已删除 venv
+        echo [1/5] Deleted venv
     )
 )
 
 for /d /r "%~dp0." %%d in (__pycache__) do @if exist "%%d" rd /s /q "%%d" 2>nul
-echo [2/5] 已清理 __pycache__
+echo [2/5] Cleaned __pycache__
 
 for /r "%~dp0." %%f in (*.pyc) do @if exist "%%f" del /f /q "%%f" 2>nul
-echo [2/5] 已清理 *.pyc
+echo [2/5] Cleaned *.pyc
 
 if exist "downloads" (
     for %%f in ("downloads\*.txt") do @if exist "%%~f" del /f /q "%%~f" 2>nul
+    if exist "downloads\.vi-jobs" rmdir /s /q "downloads\.vi-jobs" 2>nul
 )
-echo [3/5] 已清空 downloads 目录中的 TXT
+echo [3/5] Removed TXT files and translation work files from the downloads directory
 
 for /r "%~dp0." %%f in (.DS_Store Thumbs.db) do @if exist "%%f" del /f /q "%%f" 2>nul
-echo [4/5] 已清理系统临时文件
+echo [4/5] Cleaned system temp files
 
 set "DEVICE_CLEANED="
 if exist ".fanqie_device.json" (
@@ -72,25 +73,25 @@ if exist ".fanqie_device.tmp" (
 )
 if defined DEVICE_CLEANED (
     if exist ".fanqie_device.json" (
-        echo [警告] .fanqie_device.json 删除失败，请手动删除。
+        echo [Warning] .fanqie_device.json could not be deleted. Delete it manually.
     ) else (
-        echo [5/5] 已删除设备密钥缓存
+        echo [5/5] Deleted device key cache
     )
 ) else (
-    echo [5/5] 未发现设备密钥缓存，无需清理
+    echo [5/5] No device key cache found, nothing to clean
 )
 
 echo.
 echo ============================================
-echo  [完成] 运行时环境与导出文件已清理，
-echo         项目已恢复到初始状态。
+echo  [Done] Runtime environment and exported files cleaned;
+echo         the project is back to its initial state.
 echo.
-echo  如需完全清理：关闭本窗口，直接删除
-echo  整个文件夹即可。
+echo  For a full cleanup: close this window, then just delete
+echo  the whole folder.
 echo.
-echo  本工具不写注册表、不安装系统服务、
-echo  不修改全局 Python，删除文件夹后
-echo  系统不会留下任何残留。
+echo  This tool does not write to the registry, install system services,
+echo  or modify the global Python, so deleting the folder
+echo  leaves nothing behind on your system.
 echo ============================================
 echo.
 pause

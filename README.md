@@ -1,26 +1,30 @@
-# 🍅 番茄小说一键下载器
+# 🍅 Fanqie Novel Downloader
 
-一个本地运行的轻量级番茄小说下载工具：粘贴分享链接 → 解析书籍信息 → 一键导出排版干净的 TXT。
-无广告、**无需登录即可下载全书**（含 App 独占书与会员/SVIP 章节），无需 Node.js 构建链，双击即用。
+A lightweight, locally run Fanqie novel downloader: paste a share link → parse the book info → export a cleanly formatted TXT in one click.
+No ads, **no login needed to download the full book** (including App-exclusive books and member/SVIP chapters), no Node.js build chain — just double-click and go.
 
-> 仓库地址：<https://github.com/Jees996/fanqie-novel-downloader>
-> · 问题反馈：<https://github.com/Jees996/fanqie-novel-downloader/issues>
+> Repository: <https://github.com/dtvtkien/fanqie-novel-downloader>
+> · Issues: <https://github.com/dtvtkien/fanqie-novel-downloader/issues>
+>
+> This is an English-language fork of [Jees996/fanqie-novel-downloader](https://github.com/Jees996/fanqie-novel-downloader)
+> that adds **one-click Vietnamese translation** with Claude (see below).
 
-## 功能特性
+## Features
 
-- **链接解析**：支持 App 分享文案、`changdunovel.com` 短链、PC 网页链接、纯书籍 ID
-- **书籍信息**：封面、书名、作者、评分、字数、章节数、连载状态、简介
-- **全本下载**：走番茄 APP 网关（匿名设备 + 请求签名 + AES 解密），App 独占书、会员章节也能拿到全文
-- **实时进度**：SSE 推送逐章下载进度，前端进度条 + 当前章节标题
-- **字体解密**：网页通道的 `awesome-font` 私有区映射（362 个字符）已内置，作为兜底通道
-- **TXT 导出**：UTF-8 BOM，Windows 记事本直接打开不乱码；章节标题 + 段落缩进排版
-- **纯本地**：FastAPI 单进程 + 单文件前端，Tailwind/Vue3 CDN，不依赖 npm
+- **Link parsing**: accepts App share text, `changdunovel.com` short links, PC web links, and plain book IDs
+- **Book info**: cover, title, author, rating, word count, chapter count, serialization status, synopsis
+- **Full-book download**: goes through the Fanqie APP gateway (anonymous device + request signing + AES decryption), so App-exclusive books and member chapters are fully retrievable
+- **Live progress**: per-chapter download progress pushed over SSE, shown as a progress bar plus the current chapter title
+- **Font decryption**: the `awesome-font` private-use-area mapping (362 characters) for the web channel is built in, as a fallback channel
+- **TXT export**: UTF-8 with BOM, so Windows Notepad opens it without garbled text; chapter titles + indented paragraphs
+- **Vietnamese translation**: one button translates the downloaded book into Vietnamese with several Claude Sonnet sessions in tmux (see [Translate to Vietnamese](#translate-to-vietnamese))
+- **Fully local**: a single FastAPI process + a single-file frontend, Tailwind/Vue3 via CDN, no npm dependency
 
-## 快速开始
+## Quick start
 
 ### Windows
 
-双击 `run.bat`。脚本会自动：检查 Python → 创建 `.venv` 虚拟环境 → 安装依赖 → 启动服务 → 打开浏览器。
+Double-click `run.bat`. The script automatically: checks Python → creates a `.venv` virtual environment → installs dependencies → starts the server → opens the browser.
 
 ### macOS / Linux
 
@@ -29,147 +33,190 @@ chmod +x run.sh
 ./run.sh
 ```
 
-### 手动启动
+### Manual start
 
 ```bash
 pip install -r requirements.txt
 python app.py
 ```
 
-浏览器访问 <http://127.0.0.1:8000>（若未自动打开）。
+Open <http://127.0.0.1:8000> in your browser (if it did not open automatically).
 
-## 使用说明
+## Usage
 
-1. 在番茄小说 App / 网页里复制书籍分享文案或链接，例如：
+1. Copy a book's share text or link from the Fanqie Novel App / website. For example (the share text reads roughly "Recommending a great book, 《无人清白》" followed by the link):
    `推荐一部好书《无人清白》https://changdunovel.com/t/ZPJkJpLOb-M/`
-2. 粘贴到输入框，点击 **解析书籍**
-3. 确认书籍信息后点击 **开始下载**
-4. 下载完成后点击 **下载 TXT**，文件保存在 `downloads/` 目录
+2. Paste it into the input box and click **Parse book**
+3. After checking the book info, click **Download full book**
+4. When the download finishes, click **Save TXT**; the file is saved in the `downloads/` directory
+5. Optional: click **Translate to Vietnamese** (see below)
 
-首次下载会自动注册一台匿名设备（缓存到 `.fanqie_device.json`），之后复用，不会每次都注册。
+The first download automatically registers an anonymous device (cached in `.fanqie_device.json`) and reuses it afterwards, so it does not register every time.
 
-## 清理 / 卸载
+## Translate to Vietnamese
 
-一键清理脚本会把项目恢复到初始状态（只删运行时生成的内容，不动源码）：
+After a download finishes, the **Translate to Vietnamese** panel appears under it.
 
-- **Windows**：双击 `clean.bat`，输入 `Y` 确认
-- **macOS / Linux**：`./clean.sh`，输入 `Y` 确认
+1. Choose how many **Sessions** to run (default 3, at most 8) and click **Translate to Vietnamese**.
+2. The app splits the book into the header (title, author, synopsis) and one part per chapter, and opens that many
+   tmux sessions named `fanqie-vi-<id>-1`, `-2`, ... Each session runs `core/translate_worker.py`, which takes the next
+   untranslated chapter and sends it to `claude -p --model sonnet --effort low`, until no chapter is left.
+3. The panel shows the progress, the latest worker log lines, and a `tmux attach -t ...` command for each session, so
+   you can watch one in a terminal (detach with `Ctrl-b d`).
+4. When it finishes, click **Save Vietnamese TXT**. The file is `downloads/<book>.vi.txt`.
 
-清理内容：
+Details:
 
-| 内容 | 说明 |
+- **Requirements**: `tmux` (macOS: `brew install tmux`) and [Claude Code](https://claude.com/claude-code) installed and
+  signed in, so that `claude -p` works in a terminal. Each chapter is one Claude call and counts against your Claude
+  plan or API usage. In testing, a chapter of about 2,000 Chinese characters took 15–25 seconds per session.
+- **Stop / resume**: **Stop translation** ends the sessions; the file then contains the chapters translated so far, and
+  untranslated ones stay in Chinese, marked `[chưa dịch]`. Starting again only translates what is missing, with any
+  number of sessions.
+- **Re-downloads**: if you download the book again (for example after *Retry failed chapters*), chapters whose Chinese
+  text did not change reuse their translation; only new or changed chapters are sent to Claude.
+- **Isolation**: the translation calls run with no tools, no MCP servers and no settings files
+  (`--tools "" --strict-mcp-config --setting-sources ""`), with a fixed translator system prompt. Names are rendered
+  in Sino-Vietnamese (Hán-Việt). Each chapter is translated independently, so a rare name may occasionally be
+  rendered differently in different chapters.
+- Work files live in `downloads/.vi-jobs/<id>/` (source parts, translations, logs). Deleting that folder restarts the
+  translation from scratch.
+
+## Cleanup / uninstall
+
+The one-click cleanup script restores the project to its initial state (it only deletes runtime-generated content and leaves the source untouched):
+
+- **Windows**: double-click `clean.bat` and type `Y` to confirm
+- **macOS / Linux**: `./clean.sh`, then type `Y` to confirm
+
+What gets cleaned:
+
+| Item | Description |
 | --- | --- |
-| `.venv` / `venv` | 虚拟环境 |
-| `__pycache__` / `*.pyc` | Python 字节码缓存 |
-| `downloads/*.txt` | 已导出的 TXT 文件 |
-| `.DS_Store` / `Thumbs.db` | 系统临时文件 |
-| `.fanqie_device.json` | 匿名设备 / 正文密钥缓存 |
+| `.venv` / `venv` | Virtual environment |
+| `__pycache__` / `*.pyc` | Python bytecode cache |
+| `downloads/*.txt` | Exported TXT files |
+| `.DS_Store` / `Thumbs.db` | System temp files |
+| `.fanqie_device.json` | Anonymous device / content key cache |
 
-**完全清理**：清理完成后关闭窗口，直接删除整个项目文件夹即可。本工具不写注册表、不安装系统服务、不修改全局 Python，删除文件夹后系统无任何残留。
+**Full cleanup**: after cleaning, close the window and simply delete the whole project folder. This tool does not write to the registry, install system services, or modify the global Python, so deleting the folder leaves nothing behind on your system.
 
-## 项目结构
+## Project structure
 
 ```
 fanqie-novel-downloader/
-├── app.py                 # FastAPI 服务：解析 / SSE 进度 / 文件下载 / 静态页面
+├── app.py                 # FastAPI service: parsing / SSE progress / file download / static page
 ├── core/
 │   ├── __init__.py
-│   ├── parser.py          # 分享文案、短链、PC 链接 → book_id
-│   ├── appapi.py          # APP 网关客户端：匿名设备 + 签名 + 正文解密（主力通道）
-│   ├── decryptor.py       # awesome-font 私有区字体解密（网页兜底通道用）
-│   └── crawler.py         # 元数据、目录、正文抓取与 TXT 导出
+│   ├── translator.py      # Vietnamese translation: splits the TXT, starts/stops tmux sessions, builds <book>.vi.txt
+│   ├── translate_worker.py # runs inside each tmux session: translates chapters with `claude -p`
+│   ├── parser.py          # share text, short link, PC link → book_id
+│   ├── appapi.py          # APP gateway client: anonymous device + signing + content decryption (primary channel)
+│   ├── decryptor.py       # awesome-font private-use-area font decryption (used by the web fallback channel)
+│   └── crawler.py         # metadata, table of contents, content fetching, and TXT export
 ├── static/
-│   └── index.html         # 单文件前端（Tailwind CDN + Vue3 CDN）
-├── downloads/             # 导出的 TXT 文件
+│   └── index.html         # single-file frontend (Tailwind CDN + Vue3 CDN)
+├── downloads/             # exported TXT files
 ├── requirements.txt
-├── run.bat                # Windows 一键启动
-├── run.sh                 # Linux / macOS 一键启动
-├── clean.bat              # Windows 一键清理
-├── clean.sh               # Linux / macOS 一键清理
+├── run.bat                # Windows one-click launcher
+├── run.sh                 # Linux / macOS one-click launcher
+├── clean.bat              # Windows one-click cleanup
+├── clean.sh               # Linux / macOS one-click cleanup
 └── README.md
 ```
 
-## 接口
+## API
 
-| 方法 | 路径 | 说明 |
+| Method | Path | Description |
 | --- | --- | --- |
-| POST | `/api/parse` | `{"url": "分享文案或链接"}` → 书籍元信息 |
-| GET | `/api/download/progress?book_id=` | SSE 下载进度（`start` → `downloading`* → `done` / `error`） |
-| GET | `/api/download/file/{filename}` | 下载导出的 TXT |
-| GET | `/api/health` | 健康检查 |
+| POST | `/api/parse` | `{"url": "share text or link"}` → book metadata |
+| GET | `/api/download/progress?book_id=` | SSE download progress (`start` → `downloading`* → `done` / `error`) |
+| GET | `/api/download/file/{filename}` | Download the exported TXT |
+| GET | `/api/health` | Health check |
+| GET | `/api/translate/config` | Default and maximum number of translation sessions |
+| POST | `/api/translate/start` | `{"filename": "<book>.txt", "workers": 3}` → start or resume the Vietnamese translation |
+| GET | `/api/translate/status?filename=` | Translation progress, live tmux sessions, output file when ready |
+| POST | `/api/translate/stop` | `{"filename": "<book>.txt"}` → stop the translation sessions |
 
-## 环境变量（可选）
+The `/api/translate/*` endpoints require the header `X-Fanqie-UI: 1` (sent by the page). The server answers only to
+`Host: 127.0.0.1` / `localhost` and sends no CORS headers, so other websites open in your browser cannot use the API.
 
-| 变量 | 默认值 | 说明 |
+## Environment variables (optional)
+
+| Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `8000` | 服务端口 |
-| `FANQIE_NO_BROWSER` | 未设置 | 设为 `1` 时不自动打开浏览器 |
-| `FANQIE_COOKIE` | 未设置 | 番茄网页登录 Cookie（仅网页兜底通道使用，APP 通道不需要） |
-| `FANQIE_APP_INTERVAL` | `6.0` | APP 通道相邻两批章节的间隔秒数，调小更快但更容易被限流 |
-| `FANQIE_NO_APP_API` | 未设置 | 设为 `1` 时禁用 APP 通道，只走网页接口（只能拿到前 10 章，用于排查问题） |
+| `PORT` | `8000` | Server port |
+| `FANQIE_NO_BROWSER` | unset | Set to `1` to not open the browser automatically |
+| `FANQIE_COOKIE` | unset | Fanqie web login cookie (only used by the web fallback channel; the APP channel does not need it) |
+| `FANQIE_APP_INTERVAL` | `6.0` | Seconds between two consecutive chapter batches on the APP channel; lower is faster but more likely to be rate-limited |
+| `FANQIE_VI_WORKERS` | `3` | Default number of tmux sessions for Vietnamese translation (1–8) |
+| `FANQIE_VI_MODEL` | `sonnet` | Claude model used for translation |
+| `FANQIE_VI_EFFORT` | `low` | Claude effort level used for translation (`low`, `medium`, `high`, ...) |
+| `FANQIE_CLAUDE_BIN` | found on `PATH` | Path of the `claude` CLI |
+| `FANQIE_NO_APP_API` | unset | Set to `1` to disable the APP channel and use only the web API (only the first 10 chapters are available; for troubleshooting) |
 
-## 技术原理
+## How it works
 
-**主通道：番茄 APP 网关（免登录下载全书）**
+**Primary channel: Fanqie APP gateway (full-book download without login)**
 
-1. `POST i.snssdk.com/service/2/device_register` 注册匿名设备：请求体经 TTEncrypt
-   （gzip + SHA512 + AES-CBC）加密，拿到 `device_id` / `install_id`
-2. `POST /reading/crypt/registerkey` 用静态密钥换正文解密密钥（AES-CBC）
-3. `GET /reading/reader/batch_full/v` 批量取章节（每批最多 30 章），请求头带
-   `x-argus` / `x-ladon` / `x-khronos` 签名：
-   - `x-argus`：protobuf → SM3 派生 Simon-4-72 密钥加密 → 异或/倒序 → AES-CBC
-   - `x-ladon`：SPECK-64 加密 `{ts}-{license_id}-{aid}`
-4. 正文是 AES-CBC 加密的 XHTML，解密后即为**明文段落**（无字体混淆）
+1. `POST i.snssdk.com/service/2/device_register` registers an anonymous device: the request body is encrypted with TTEncrypt
+   (gzip + SHA512 + AES-CBC), yielding `device_id` / `install_id`
+2. `POST /reading/crypt/registerkey` exchanges a static key for the content decryption key (AES-CBC)
+3. `GET /reading/reader/batch_full/v` fetches chapters in batches (up to 30 chapters per batch), with the request headers carrying
+   `x-argus` / `x-ladon` / `x-khronos` signatures:
+   - `x-argus`: protobuf → encrypted with a Simon-4-72 key derived via SM3 → XOR / byte reversal → AES-CBC
+   - `x-ladon`: SPECK-64 encryption of `{ts}-{license_id}-{aid}`
+4. The content is AES-CBC-encrypted XHTML; once decrypted it is **plain-text paragraphs** (no font obfuscation)
 
-**兜底通道：网页接口**
+**Fallback channel: web API**
 
-1. 落地页接口返回书籍元数据 + 前 10 章明文正文
-2. 目录接口拿到全书章节标题与 `itemId`
-3. PC 阅读页正文被 `awesome-font` 把高频字重映射到 Unicode 私有区（PUA），
-   `core/decryptor.py` 用预计算并逐字校验过的 362 项映射表还原明文
-4. TXT 排版：书名/作者/评分/字数/状态/简介 + `【章节标题】` + 全角缩进段落
+1. The landing-page API returns book metadata + the plain-text content of the first 10 chapters
+2. The table-of-contents API returns all chapter titles and `itemId`s
+3. On the PC reading page, `awesome-font` remaps high-frequency characters to the Unicode private use area (PUA);
+   `core/decryptor.py` restores the plain text with a precomputed, character-by-character verified 362-entry mapping table
+4. TXT layout: title / author / rating / word count / status / synopsis + `【chapter title】` + paragraphs with full-width indentation
 
-**限速策略**：APP 网关对同一设备有频率限制（连续请求会只回 1 章甚至空响应），
-所以按 30 章/批、批间隔 6 秒串行请求；设备被作废时自动换新设备重试。
+**Rate limiting**: the APP gateway limits request frequency per device (back-to-back requests return only 1 chapter or even an empty response),
+so requests are sent serially in batches of 30 chapters with a 6-second gap between batches; if a device is invalidated, a new device is registered and the request retried.
 
-## 已知限制
+## Known limitations
 
-- **APP 网关限速**：全本下载速度约 30 章 / 6 秒（350 章约 1 分钟），过快会被限流；
-  若设备被作废会自动换新设备，连续失败时请稍后重试
-- **匿名设备注册**：极少数网络环境可能注册失败，此时自动回退网页通道（只能拿到前 10 章），
-  界面会明确提示原因
-- **风控验证码**：网页兜底通道短时间大量请求会触发验证码中间页，工具会中止并保留已导出章节，
-  等待几分钟后点击完成面板里的「重试失败章节」即可继续
-- **字体更新**：若番茄更换网页字体导致新 PUA 字符无法识别，解密器会报告未覆盖字符，
-  可通过 `register_font_map()` 增量补充映射（APP 通道不受影响）
-- **APP 改版**：`x-argus` / `x-ladon` 签名与设备注册字段依赖番茄 APP 当前版本参数，
-  番茄改版后可能失效；失效表现与处理见下一节
+- **APP gateway rate limit**: a full-book download runs at about 30 chapters / 6 seconds (about 1 minute for 350 chapters); going faster gets rate-limited.
+  If a device is invalidated, a new one is used automatically; if it keeps failing, try again later
+- **Anonymous device registration**: in rare network environments registration may fail; the tool then falls back to the web channel (only the first 10 chapters),
+  and the UI states the reason clearly
+- **Anti-abuse captcha**: many requests in a short time on the web fallback channel trigger a captcha interstitial; the tool aborts and keeps the chapters already exported.
+  Wait a few minutes, then click "Retry failed chapters" in the completion panel to continue
+- **Font updates**: if Fanqie changes its web font and new PUA characters are not recognized, the decryptor reports the uncovered characters;
+  you can add mappings incrementally via `register_font_map()` (the APP channel is unaffected)
+- **APP updates**: the `x-argus` / `x-ladon` signatures and device-registration fields depend on parameters of the current Fanqie APP version,
+  and may stop working after Fanqie ships an update; see the next section for symptoms and what to do
 
-## 签名失效怎么办（重要）
+## If the signature stops working (important)
 
-APP 接口的签名算法（`x-argus` / `x-ladon` / TTEncrypt 设备注册）依赖番茄 APP 当前版本的固定参数，
-**番茄改版后可能失效**。典型表现：
+The APP API's signing algorithms (`x-argus` / `x-ladon` / TTEncrypt device registration) depend on fixed parameters of the current Fanqie APP version,
+and **may stop working after Fanqie ships an update**. Typical symptoms:
 
-- 界面提示「APP 接口不可用（…）」并回退网页通道（只能拿到前 10 章）
-- 报错「章节接口返回空响应」「正文密钥失效」「设备注册失败」
-- 之前能下全本，突然只能下 10 章
+- The UI says "APP API unavailable (…)" and falls back to the web channel (only the first 10 chapters)
+- Errors such as "chapter API returned an empty response", "content key invalid", or "device registration failed"
+- Full books used to download, but suddenly only 10 chapters do
 
-处理步骤：
+What to do:
 
-1. 先确认是不是临时风控：等几分钟重试，或把 `FANQIE_APP_INTERVAL` 调大（例如 `10`）再试
-2. 仍失败则是签名参数过期，请到 GitHub 仓库提交 issue：
-   <https://github.com/Jees996/fanqie-novel-downloader/issues/new/choose>
-3. 提交时请附上（方便快速定位）：
-   - 书籍 ID / 分享链接
-   - 完整报错信息（界面提示或 `python core/appapi.py <book_id>` 的输出）
-   - 运行环境：系统、Python 版本、是否重装过依赖
-4. 如果你能抓包到新版 APP 的鉴权参数，欢迎直接提 PR 更新 `core/appapi.py` 顶部的常量
+1. First check whether it is just temporary rate control: wait a few minutes and retry, or raise `FANQIE_APP_INTERVAL` (for example to `10`) and try again
+2. If it still fails, the signature parameters have expired; please open an issue on the GitHub repository:
+   <https://github.com/dtvtkien/fanqie-novel-downloader/issues/new/choose>
+3. Please include the following (to help locate the problem quickly):
+   - Book ID / share link
+   - The full error message (the UI message or the output of `python core/appapi.py <book_id>`)
+   - Environment: OS, Python version, whether you reinstalled the dependencies
+4. If you can capture the auth parameters of the new APP version, you are welcome to open a PR updating the constants at the top of `core/appapi.py`
 
-## 致谢
+## Acknowledgements
 
-APP 网关签名与加解密算法参考了开源项目
-[fanqie-assistant](https://github.com/naiyQAQ/fanqie-assistant) 的公开实现，在此致谢。
+The APP gateway signing and encryption/decryption algorithms are based on the public implementation of the open-source project
+[fanqie-assistant](https://github.com/naiyQAQ/fanqie-assistant) by naiyQAQ. Many thanks.
 
-## 免责声明
+## Disclaimer
 
-本项目仅供个人学习与技术研究使用，请勿用于商业用途或大规模抓取。下载内容版权归原作者及平台所有，请支持正版。
+This project is for personal study and technical research only. Do not use it for commercial purposes or large-scale scraping. Copyright of downloaded content belongs to the original authors and the platform; please support the official editions.

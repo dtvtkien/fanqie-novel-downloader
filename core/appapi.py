@@ -1,38 +1,38 @@
 # -*- coding: utf-8 -*-
-"""番茄 APP 正文接口（``reading.snssdk.com``）纯算法客户端。
+"""Pure-algorithm client for the Fanqie APP chapter-content API (``reading.snssdk.com``).
 
-为什么需要这一层
+Why this layer exists
 ----------------
-网页版 ``fanqienovel.com/reader/{item_id}`` 对未登录用户只放前 10 章，之后
-一律返回「扫码下载 APP 免费读」的会员门页；而 APP 接口本身允许匿名设备
-免费阅读全书（广告模式），所以直接走 APP 网关：
+For anonymous users, the web reader ``fanqienovel.com/reader/{item_id}`` only serves the first 10 chapters; after that
+it always returns the member paywall ("scan the QR code to download the APP and read for free"). The APP API itself lets anonymous devices
+read whole books for free (ad mode), so we go through the APP gateway directly:
 
-1. ``POST i.snssdk.com/service/2/device_register`` 注册一台匿名设备
-   （请求体经 TTEncrypt：gzip + SHA512 + AES-CBC），拿到 ``device_id`` /
-   ``install_id``；
-2. ``POST /reading/crypt/registerkey`` 用静态密钥换正文解密密钥（AES-CBC）；
-3. ``GET /reading/reader/batch_full/v`` 批量取章节（每批最多 30 章），
-   正文是 AES-CBC 加密的 XHTML，解密后即为**明文段落**（无字体混淆）。
+1. ``POST i.snssdk.com/service/2/device_register`` registers an anonymous device
+   (the request body is encrypted with TTEncrypt: gzip + SHA512 + AES-CBC) and returns ``device_id`` /
+   ``install_id``;
+2. ``POST /reading/crypt/registerkey`` exchanges a static key for the content decryption key (AES-CBC);
+3. ``GET /reading/reader/batch_full/v`` fetches chapters in batches (up to 30 chapters per batch);
+   the content is AES-CBC-encrypted XHTML which decrypts to **plain-text paragraphs** (no font obfuscation).
 
-请求头需要 ``x-argus`` / ``x-ladon`` / ``x-khronos`` 三件套签名：
-- ``x-argus``：protobuf 明文 → SM3 派生 Simon-4-72 密钥加密 → 异或/倒序 → AES-CBC；
-- ``x-ladon``：SPECK-64 加密 ``{ts}-{license_id}-{aid}``。
+Requests need the ``x-argus`` / ``x-ladon`` / ``x-khronos`` signature headers:
+- ``x-argus``: protobuf plaintext -> key derived from SM3 -> Simon-4-72 encryption -> XOR / reverse -> AES-CBC;
+- ``x-ladon``: SPECK-64 encryption of ``{ts}-{license_id}-{aid}``.
 
-设备与密钥缓存在项目根目录 ``.fanqie_device.json``，首次下载自动注册，
-之后复用；设备被服务端作废（HTTP 200 空响应）时会自动换新设备。
+The device and keys are cached in ``.fanqie_device.json`` in the project root. The first download registers
+a device automatically and later runs reuse it; if the server invalidates the device (HTTP 200 with an empty response), a new device is used automatically.
 
-限速
+Rate limiting
 ----
-实测同一设备连续请求会被限流（后续批次只回 1 章正文甚至空响应），
-因此默认每批间隔 ``interval`` 秒（6 秒）串行请求，30 章/批，全本约 1~2 分钟。
+In practice, consecutive requests from the same device get throttled (later batches return only 1 chapter of content, or an empty response),
+so requests run serially with a default ``interval`` of 6 seconds between batches, 30 chapters per batch; a whole book takes about 1-2 minutes.
 
-签名失效
+Signature breakage
 --------
-``x-argus`` / ``x-ladon`` / 设备注册字段依赖番茄 APP 当前版本的固定参数，
-**番茄改版后可能失效**。若下载时报「APP 接口不可用 / 空响应 / 正文密钥失效」，
-请到仓库提交 issue（附书籍 ID、完整报错与运行环境）：
+``x-argus`` / ``x-ladon`` / the device registration fields depend on fixed parameters of the current Fanqie APP version,
+**and may break after Fanqie ships a new version**. If a download reports "APP API unavailable / empty response / content key expired",
+please open an issue in the repository (include the book ID, the full error and your environment):
 
-    https://github.com/Jees996/fanqie-novel-downloader/issues
+    https://github.com/dtvtkien/fanqie-novel-downloader/issues
 """
 
 from __future__ import annotations
@@ -51,9 +51,9 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import requests
 
-try:  # 作为包导入
+try:  # imported as a package
     from .decryptor import remaining_pua
-except ImportError:  # 兼容 `python core/appapi.py` 直接运行
+except ImportError:  # support running `python core/appapi.py` directly
     import pathlib as _pathlib
     import sys as _sys
 
@@ -62,7 +62,7 @@ except ImportError:  # 兼容 `python core/appapi.py` 直接运行
         _sys.path.insert(0, _root)
     from core.decryptor import remaining_pua
 
-try:  # AES-CBC：优先 cryptography，缺失时给出明确提示
+try:  # AES-CBC: prefer cryptography, give a clear hint if it is missing
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 except ImportError:  # pragma: no cover
     Cipher = algorithms = modes = None  # type: ignore[assignment]
@@ -71,7 +71,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CACHE_PATH = PROJECT_ROOT / ".fanqie_device.json"
 
 # --------------------------------------------------------------------------- #
-# 常量（来自 APP 7.0.1.32 的鉴权参数）
+# Constants (auth parameters from APP 7.0.1.32)
 # --------------------------------------------------------------------------- #
 _MASK64 = (1 << 64) - 1
 _AID = "1967"
@@ -81,7 +81,7 @@ _SDK_VERSION_INT = 134744640
 _CALL_TYPE = 738
 _SIGN_KEY = bytes.fromhex(
     "ac1adaae95a7af94a5114ab3b3a97dd80050aa0a39314c40528caec95256c28c")
-# b64decode("rCXGfd2POMGzeiNIgo4iLg==")：正文 / 密钥注册的静态 AES 密钥
+# b64decode("rCXGfd2POMGzeiNIgo4iLg==") : static AES key for content / key registration
 _SHARED_KEY = bytes([172, 37, 198, 125, 221, 143, 56, 193,
                      179, 122, 35, 72, 130, 142, 34, 46])
 _FIXED_STRING = base64.b64decode(
@@ -117,11 +117,11 @@ _WS_RE = re.compile(r"[ \t\r\f\v\u00a0]+")
 
 
 class AppApiError(Exception):
-    """APP 接口不可用（设备注册失败 / 网关拒绝 / 空响应等）。"""
+    """APP API unavailable (device registration failed / gateway rejected / empty response, etc.)."""
 
 
 # --------------------------------------------------------------------------- #
-# 基础密码学
+# Basic cryptography
 # --------------------------------------------------------------------------- #
 def _aes_cbc_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
     pad = 16 - len(data) % 16
@@ -162,7 +162,7 @@ def _sm3_p1(x: int) -> int:
 
 
 def sm3(data: bytes) -> bytes:
-    """SM3 摘要（GB/T 32905-2016）。"""
+    """SM3 digest (GB/T 32905-2016)."""
     bit_len = len(data) * 8
     padded = bytearray(data) + b"\x80"
     while len(padded) % 64 != 56:
@@ -256,7 +256,7 @@ def _speck_encrypt(key: bytes, plaintext: bytes) -> bytes:
 
 
 class _ProtobufWriter:
-    """只实现 X-Argus 需要的 wire 类型（varint / length-delimited）。"""
+    """Implements only the wire types X-Argus needs (varint / length-delimited)."""
 
     def __init__(self) -> None:
         self.buf = bytearray()
@@ -359,7 +359,7 @@ def _get_ladon(timestamp: int) -> str:
 
 
 def sign_request(url: str, body: Optional[bytes] = None) -> Dict[str, str]:
-    """生成 APP 网关要求的签名头。"""
+    """Build the signature headers required by the APP gateway."""
     from urllib.parse import urlsplit
 
     raw_query = urlsplit(url).query
@@ -378,7 +378,7 @@ def sign_request(url: str, body: Optional[bytes] = None) -> Dict[str, str]:
 
 
 def _tt_encrypt(data: bytes) -> bytes:
-    """设备注册请求体加密（TTEncrypt：gzip + SHA512 + AES-CBC）。"""
+    """Encrypt the device registration request body (TTEncrypt: gzip + SHA512 + AES-CBC)."""
     random_bytes = os.urandom(32)
     hash_value = _sha512(_sha512(random_bytes) + _FIXED_STRING)
     key, iv = hash_value[:16], hash_value[16:32]
@@ -388,7 +388,7 @@ def _tt_encrypt(data: bytes) -> bytes:
 
 
 # --------------------------------------------------------------------------- #
-# 设备 / 密钥注册
+# Device / key registration
 # --------------------------------------------------------------------------- #
 def _rand_hex(k: int) -> str:
     return "".join(_HEX_LOW[b % 16] for b in os.urandom(k))
@@ -471,7 +471,7 @@ def _reverse_hex(device_id: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# 正文解析
+# Content parsing
 # --------------------------------------------------------------------------- #
 def _clean_fragment(fragment: str) -> str:
     text = _CHAPTER_TAG_RE.sub("", fragment)
@@ -483,14 +483,14 @@ def _clean_fragment(fragment: str) -> str:
 
 
 def parse_chapter_xhtml(xhtml: str) -> Tuple[str, List[str]]:
-    """解析 APP 下发的章节 XHTML，返回 ``(章节标题, 段落列表)``。
+    """Parse the chapter XHTML served by the APP, returning ``(chapter title, paragraph list)``.
 
-    正文结构形如::
+    The content looks like::
 
-        <article><h1 class="chapterTitle1"><blk>第101章 标题</blk></h1>
-        <p idx="0" p_idx="40000"><blk>段落文本</blk></p>…</article>
+        <article><h1 class="chapterTitle1"><blk>Chapter 101 Title</blk></h1>
+        <p idx="0" p_idx="40000"><blk>paragraph text</blk></p>...</article>
 
-    正文为明文（无字体混淆），只需去标签 / 反转义。
+    The content is plain text (no font obfuscation); only tag stripping / unescaping is needed.
     """
     if not xhtml:
         return "", []
@@ -506,7 +506,7 @@ def parse_chapter_xhtml(xhtml: str) -> Tuple[str, List[str]]:
         text = _clean_fragment(raw)
         if text:
             paragraphs.append(text)
-    if not paragraphs:  # 兜底：没有 <p> 时按 <blk> 收集
+    if not paragraphs:  # fallback: collect by <blk> when there is no <p>
         for raw in _BLK_RE.findall(xhtml):
             text = _clean_fragment(raw)
             if text and text != title:
@@ -515,17 +515,17 @@ def parse_chapter_xhtml(xhtml: str) -> Tuple[str, List[str]]:
 
 
 # --------------------------------------------------------------------------- #
-# 客户端
+# Client
 # --------------------------------------------------------------------------- #
 class FanqieAppApi:
-    """匿名设备 + 签名的 APP 正文客户端。
+    """Anonymous device + signed APP content client.
 
     Args:
-        timeout: 单请求超时秒数。
-        interval: 相邻两批请求的最小间隔（秒），过低会被限流。
-        batch_size: 每批章节数，服务端上限 30。
-        cache_path: 设备/密钥缓存文件；``None`` 表示只保存在内存。
-        max_devices: 单次下载最多注册多少台设备（设备被作废时换新）。
+        timeout: per-request timeout in seconds.
+        interval: minimum gap in seconds between two consecutive batch requests; too low gets throttled.
+        batch_size: chapters per batch; the server caps it at 30.
+        cache_path: device/key cache file; ``None`` keeps them in memory only.
+        max_devices: max devices to register in one download (a new one replaces an invalidated device).
     """
 
     def __init__(self, timeout: int = 30, interval: float = 6.0,
@@ -533,7 +533,7 @@ class FanqieAppApi:
                  cache_path: Optional[str | os.PathLike] = DEFAULT_CACHE_PATH,
                  max_devices: int = 3):
         if Cipher is None:  # pragma: no cover
-            raise AppApiError("缺少 cryptography 依赖，无法使用 APP 接口")
+            raise AppApiError("The cryptography dependency is missing; the APP API cannot be used")
         self.timeout = max(5, int(timeout))
         self.interval = max(0.0, float(interval))
         self.batch_size = max(1, min(30, int(batch_size)))
@@ -550,7 +550,7 @@ class FanqieAppApi:
         self.devices_made = 0
         self._last_request = 0.0
 
-    # ------------------------------------------------------------- 缓存
+    # ------------------------------------------------------------- cache
     def _load_cache(self) -> bool:
         if not self.cache_path or not self.cache_path.is_file():
             return False
@@ -585,7 +585,7 @@ class FanqieAppApi:
         except OSError:
             pass
 
-    # ------------------------------------------------------------- 注册
+    # ------------------------------------------------------------- registration
     def _register_device(self) -> dict:
         body = _build_register_body()
         plain = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
@@ -597,9 +597,9 @@ class FanqieAppApi:
                 timeout=self.timeout)
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
-            raise AppApiError(f"匿名设备注册失败：{exc}") from None
+            raise AppApiError(f"Anonymous device registration failed: {exc}") from None
         if not payload.get("device_id_str") or not payload.get("install_id_str"):
-            raise AppApiError("匿名设备注册失败：响应缺少 device_id / install_id")
+            raise AppApiError("Anonymous device registration failed: response is missing device_id / install_id")
         device = {
             "device_id": str(payload["device_id_str"]),
             "install_id": str(payload["install_id_str"]),
@@ -611,7 +611,7 @@ class FanqieAppApi:
 
     def _register_key(self) -> None:
         if not self.device:
-            raise AppApiError("尚未注册设备")
+            raise AppApiError("No device registered yet")
         url = f"{_APP_BASE}/crypt/registerkey?{_build_query(self.device)}"
         iv = "".join(random.choice(
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
@@ -628,16 +628,16 @@ class FanqieAppApi:
                                          timeout=self.timeout)
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
-            raise AppApiError(f"正文密钥注册失败：{exc}") from None
+            raise AppApiError(f"Content key registration failed: {exc}") from None
         data_obj = payload.get("data") or {}
         if not data_obj.get("key"):
-            raise AppApiError("正文密钥注册失败：响应缺少 key")
+            raise AppApiError("Content key registration failed: response is missing key")
         raw = base64.b64decode(data_obj["key"])
         self.key = _aes_cbc_decrypt(_SHARED_KEY, raw[:16], raw[16:])
         self.key_version = data_obj.get("keyver")
 
     def ensure_ready(self) -> None:
-        """确保设备与正文密钥就绪（优先读缓存）。"""
+        """Make sure the device and content key are ready (cache first)."""
         if self.device and self.key:
             return
         if not self.device:
@@ -648,15 +648,15 @@ class FanqieAppApi:
         self._save_cache()
 
     def _recover_device(self) -> None:
-        """设备被作废（空响应）时换一台新设备。"""
+        """Switch to a new device when the current one is invalidated (empty response)."""
         if self.devices_made >= self.max_devices:
-            raise AppApiError("APP 接口持续返回空响应，设备注册次数已达上限，请稍后重试")
+            raise AppApiError("APP API keeps returning an empty response and the device registration limit is reached; please try again later")
         self.device = self._register_device()
         self.key = None
         self._register_key()
         self._save_cache()
 
-    # ------------------------------------------------------------- 请求
+    # ------------------------------------------------------------- requests
     def _throttle(self) -> None:
         wait = self.interval - (time.time() - self._last_request)
         if wait > 0:
@@ -675,19 +675,19 @@ class FanqieAppApi:
         try:
             response = self.session.get(url, headers=headers, timeout=self.timeout)
         except requests.RequestException as exc:
-            raise AppApiError(f"章节接口请求失败：{exc}") from None
+            raise AppApiError(f"Chapter API request failed: {exc}") from None
         self._last_request = time.time()
         if response.status_code != 200:
-            raise AppApiError(f"章节接口返回 HTTP {response.status_code}")
+            raise AppApiError(f"Chapter API returned HTTP {response.status_code}")
         if not response.content:
-            raise AppApiError("章节接口返回空响应（设备可能被作废）")
+            raise AppApiError("Chapter API returned an empty response (the device may have been invalidated)")
         try:
             payload = response.json()
         except ValueError:
-            raise AppApiError("章节接口返回了非 JSON 数据") from None
+            raise AppApiError("Chapter API returned non-JSON data") from None
         data = payload.get("data")
         if not isinstance(data, dict) or not data:
-            raise AppApiError("章节接口返回空响应（设备可能被作废）")
+            raise AppApiError("Chapter API returned an empty response (the device may have been invalidated)")
 
         result: Dict[str, str] = {}
         invalid = 0
@@ -703,18 +703,18 @@ class FanqieAppApi:
                 plain = gzip.decompress(plain)
             result[str(item_id)] = plain.decode("utf-8", "replace")
         if not result and invalid:
-            # 正文密钥过期时服务端回 "Invalid"，重新注册密钥即可
-            raise AppApiError("正文密钥失效，需要重新注册")
+            # When the content key expires the server replies "Invalid"; just re-register the key
+            raise AppApiError("The content key expired and must be registered again")
         return result
 
-    # ------------------------------------------------------------- 对外接口
+    # ------------------------------------------------------------- public API
     def fetch_chapters(self, item_ids: Iterable[str], book_id: str = "",
                        on_batch: Optional[Callable[[List[str], Dict[str, str]], None]] = None,
                        max_rounds: int = 3) -> Dict[str, str]:
-        """批量取章节正文，返回 ``{item_id: xhtml}``。
+        """Fetch chapter content in batches, returning ``{item_id: xhtml}``.
 
-        自动处理限流（间隔）、部分返回（缺失章节下一轮重试）、
-        设备作废（换新设备）、密钥失效（重新注册）。
+        Automatically handles rate limiting (interval), partial results (missing chapters are retried next round),
+        invalidated devices (switch to a new device) and expired keys (re-register).
         """
         pending = [str(i) for i in item_ids if i]
         result: Dict[str, str] = {}
@@ -735,16 +735,16 @@ class FanqieAppApi:
                     got = self._fetch_batch(batch, book_id)
                 except AppApiError as exc:
                     message = str(exc)
-                    if "空响应" in message:
-                        # 设备被限流/作废：冷却后换设备重试
+                    if "empty response" in message:
+                        # Device throttled/invalidated: cool down, then retry with a new device
                         time.sleep(15)
                         self._recover_device()
                         try:
                             got = self._fetch_batch(batch, book_id)
                         except AppApiError as retry_exc:
                             raise AppApiError(str(retry_exc)) from None
-                    elif "密钥失效" in message:
-                        # 正文密钥过期：重新注册密钥后重试同一批
+                    elif "content key expired" in message:
+                        # Content key expired: re-register the key and retry the same batch
                         self.key = None
                         self._register_key()
                         try:
@@ -764,11 +764,11 @@ class FanqieAppApi:
         return result
 
     def fetch_chapter(self, item_id: str, book_id: str = "") -> Tuple[str, List[str]]:
-        """取单章并解析，返回 ``(标题, 段落列表)``。"""
+        """Fetch and parse a single chapter, returning ``(title, paragraph list)``."""
         result = self.fetch_chapters([item_id], book_id)
         xhtml = result.get(str(item_id))
         if not xhtml:
-            raise AppApiError("该章节未能获取正文")
+            raise AppApiError("Failed to get the content of this chapter")
         return parse_chapter_xhtml(xhtml)
 
     def close(self) -> None:
@@ -779,7 +779,7 @@ class FanqieAppApi:
 
 
 # --------------------------------------------------------------------------- #
-# 自测：python core/appapi.py [book_id]
+# Self-test: python core/appapi.py [book_id]
 # --------------------------------------------------------------------------- #
 def _self_test() -> int:
     import sys as _sys
@@ -788,9 +788,9 @@ def _self_test() -> int:
     api = FanqieAppApi(interval=6.0)
     try:
         api.ensure_ready()
-        print(f"[OK] 设备 {api.device['device_id']}，密钥版本 {api.key_version}")
+        print(f"[OK] device {api.device['device_id']}, key version {api.key_version}")
     except AppApiError as exc:
-        print(f"[FAIL] 设备/密钥注册失败：{exc}")
+        print(f"[FAIL] device/key registration failed: {exc}")
         return 1
 
     try:
@@ -800,31 +800,31 @@ def _self_test() -> int:
 
     chapters = FanqieCrawler().fetch_chapter_list(book_id)
     if not chapters:
-        print("[FAIL] 目录为空")
+        print("[FAIL] table of contents is empty")
         return 1
     ids = [c["item_id"] for c in chapters[:5] if c["item_id"]]
-    print(f"书籍 {book_id}：共 {len(chapters)} 章，测试前 {len(ids)} 章")
+    print(f"Book {book_id}: {len(chapters)} chapters in total, testing the first {len(ids)}")
     try:
         result = api.fetch_chapters(ids, book_id)
     except AppApiError as exc:
-        print(f"[FAIL] 正文获取失败：{exc}")
+        print(f"[FAIL] failed to get content: {exc}")
         return 1
 
     pua_total = 0
     for item_id in ids:
         xhtml = result.get(item_id)
         if not xhtml:
-            print(f"[FAIL] 章节 {item_id} 未返回正文")
+            print(f"[FAIL] chapter {item_id} returned no content")
             return 1
         title, paragraphs = parse_chapter_xhtml(xhtml)
         text = "\n".join(paragraphs)
         leftover = remaining_pua(text)
         pua_total += len(leftover)
-        print(f"  {title} | {len(paragraphs)} 段 | {text[:40]}…")
+        print(f"  {title} | {len(paragraphs)} paragraphs | {text[:40]}...")
     if pua_total:
-        print(f"[FAIL] 仍有 {pua_total} 个 PUA 字符")
+        print(f"[FAIL] {pua_total} PUA characters remain")
         return 1
-    print(f"[OK] APP 接口正文获取与解密正常，共 {len(result)} 章，无 PUA 残留")
+    print(f"[OK] APP API content fetching and decryption work, {len(result)} chapters in total, no PUA residue")
     return 0
 
 

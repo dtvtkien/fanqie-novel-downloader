@@ -1,18 +1,19 @@
-# 运行时生成
+# Runtime-generated
 .venv/
 venv/
 __pycache__/
 *.py[cod]
 
-# 匿名设备 / 正文密钥缓存（首次下载自动生成）
+# Anonymous device / content key cache (generated on first download)
 .fanqie_device.json
 .fanqie_device.tmp
 
-# 导出的 TXT
+# Exported TXT files
 downloads/*.txt
+downloads/.vi-jobs/
 !downloads/.gitkeep
 
-# 系统 / 编辑器
+# System / editor
 .DS_Store
 Thumbs.db
 .idea/

@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🍅 番茄小说一键下载器</title>
-  <meta name="description" content="番茄小说一键下载器：免登录下载全书（APP 网关直连），本地运行，导出 TXT。" />
+  <title>🍅 Fanqie Novel Downloader</title>
+  <meta name="description" content="Fanqie Novel Downloader: download whole books without logging in (direct app gateway), runs locally, exports TXT." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%85%3C/text%3E%3C/svg%3E" />
 
-  <!-- Tailwind CSS（Play CDN，无需构建） -->
+  <!-- Tailwind CSS (Play CDN, no build step) -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     if (window.tailwind) {
@@ -25,7 +25,7 @@
   </script>
 
   <style>
-    /* 避免 Vue 挂载前闪烁 */
+    /* Avoid flicker before Vue mounts */
     [v-cloak] { display: none !important; }
 
     html { -webkit-text-size-adjust: 100%; }
@@ -38,7 +38,7 @@
       background-attachment: fixed;
     }
 
-    /* 玻璃拟态卡片 */
+    /* Glassmorphism card */
     .glass {
       background: linear-gradient(150deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.025) 55%, rgba(255, 255, 255, 0.04) 100%);
       border: 1px solid rgba(255, 255, 255, 0.09);
@@ -46,7 +46,7 @@
       -webkit-backdrop-filter: blur(20px) saturate(140%);
     }
 
-    /* 文本截断（Tailwind line-clamp 的兜底实现） */
+    /* Text truncation (fallback for Tailwind line-clamp) */
     .line-clamp-2,
     .line-clamp-3 {
       display: -webkit-box;
@@ -56,13 +56,13 @@
     .line-clamp-2 { -webkit-line-clamp: 2; }
     .line-clamp-3 { -webkit-line-clamp: 3; }
 
-    /* 卡片淡入上滑 */
+    /* Card fade-in and slide-up */
     .fade-slide-enter-active,
     .fade-slide-leave-active { transition: opacity 0.32s ease, transform 0.32s ease; }
     .fade-slide-enter-from,
     .fade-slide-leave-to { opacity: 0; transform: translateY(10px); }
 
-    /* 进度条流光 */
+    /* Progress bar shimmer */
     @keyframes shimmer {
       0%   { transform: translateX(-120%); }
       100% { transform: translateX(320%); }
@@ -77,14 +77,14 @@
       animation: shimmer 1.7s ease-in-out infinite;
     }
 
-    /* 背景光斑漂浮 */
+    /* Floating background glows */
     @keyframes floaty {
       0%, 100% { transform: translateY(0) scale(1); }
       50%      { transform: translateY(-14px) scale(1.04); }
     }
     .blob { animation: floaty 14s ease-in-out infinite; }
 
-    /* 自定义滚动条 */
+    /* Custom scrollbar */
     ::-webkit-scrollbar { width: 10px; height: 10px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb {
@@ -114,7 +114,7 @@
 
 <body class="min-h-screen overflow-x-hidden bg-[#07070b] font-sans text-white antialiased selection:bg-red-500/30">
 
-  <!-- 背景光斑 -->
+  <!-- Background glows -->
   <div class="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
     <div class="blob absolute -left-24 -top-24 h-80 w-80 rounded-full bg-red-600/20 blur-3xl"></div>
     <div class="blob absolute -right-32 top-1/4 h-96 w-96 rounded-full bg-orange-500/10 blur-3xl" style="animation-delay: -5s"></div>
@@ -123,22 +123,22 @@
 
   <div id="app" v-cloak class="relative z-10 mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 pb-8 pt-10 sm:px-6 sm:pt-14">
 
-    <!-- 头部 -->
+    <!-- Header -->
     <header class="text-center sm:text-left">
       <h1 class="flex items-center justify-center gap-2.5 text-2xl font-bold tracking-tight sm:justify-start sm:text-3xl">
         <span class="text-3xl leading-none sm:text-4xl" aria-hidden="true">🍅</span>
-        <span>番茄小说一键下载器</span>
+        <span>Fanqie Novel Downloader</span>
       </h1>
-      <p class="mt-2 text-sm text-white/40 sm:text-[15px]">无广告 · 免登录 · APP 接口直连全本</p>
+      <p class="mt-2 text-sm text-white/40 sm:text-[15px]">No ads · No login · Full books via the app API</p>
     </header>
 
     <main class="mt-7 flex-1 space-y-4 sm:mt-9 sm:space-y-5">
 
-      <!-- 输入卡片 -->
+      <!-- Input card -->
       <section class="glass rounded-3xl p-4 shadow-2xl shadow-black/40 sm:p-5">
         <div class="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">
-          <label for="url-input" class="text-sm font-medium text-white/70">小说链接 / 分享文案</label>
-          <span class="text-[11px] text-white/30">支持 App 分享文案 · 短链接 · PC 链接</span>
+          <label for="url-input" class="text-sm font-medium text-white/70">Novel link / share text</label>
+          <span class="text-[11px] text-white/30">Supports app share text · short links · PC links</span>
         </div>
 
         <textarea
@@ -151,11 +151,11 @@
           @keydown.enter.exact="onEnter"
           @keydown.ctrl.enter.prevent="parseBook"
           class="block w-full resize-y rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm leading-relaxed text-white/90 outline-none transition placeholder:text-white/25 focus:border-red-400/40 focus:ring-2 focus:ring-red-500/20 disabled:opacity-60 sm:text-[15px]"
-          placeholder="粘贴番茄小说分享文案或链接，例如：推荐一部好书《无人清白》https://changdunovel.com/t/ZPJkJpLOb-M/"
+          placeholder="Paste a Fanqie Novel share text or link, e.g. (Chinese share text) 推荐一部好书《无人清白》https://changdunovel.com/t/ZPJkJpLOb-M/"
         ></textarea>
 
         <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p class="text-[11px] leading-relaxed text-white/30">按 Enter 或 Ctrl + Enter 快速解析 · 本地运行，无需登录</p>
+          <p class="text-[11px] leading-relaxed text-white/30">Press Enter or Ctrl + Enter to parse quickly · Runs locally, no login needed</p>
           <button
             type="button"
             @click="parseBook"
@@ -170,12 +170,12 @@
               <circle cx="11" cy="11" r="7"></circle>
               <path d="m21 21-4.3-4.3"></path>
             </svg>
-            <span>{{ parsing ? '解析中…' : '解析书籍' }}</span>
+            <span>{{ parsing ? 'Parsing…' : 'Parse book' }}</span>
           </button>
         </div>
       </section>
 
-      <!-- 解析错误提示 -->
+      <!-- Parse error alert -->
       <transition name="fade-slide">
         <div
           v-if="parseError"
@@ -184,21 +184,21 @@
         >
           <span class="mt-0.5 shrink-0" aria-hidden="true">⚠️</span>
           <p class="min-w-0 flex-1 break-words leading-relaxed">{{ parseError }}</p>
-          <button type="button" @click="parseError = ''" class="shrink-0 text-red-200/50 transition hover:text-red-100" aria-label="关闭提示">✕</button>
+          <button type="button" @click="parseError = ''" class="shrink-0 text-red-200/50 transition hover:text-red-100" aria-label="Dismiss">✕</button>
         </div>
       </transition>
 
-      <!-- 书籍卡片 -->
+      <!-- Book card -->
       <transition name="fade-slide">
         <article v-if="book" class="glass rounded-3xl p-4 shadow-2xl shadow-black/40 sm:p-6">
           <div class="flex gap-4 sm:gap-6">
-            <!-- 封面 -->
+            <!-- Cover -->
             <div class="w-20 shrink-0 sm:w-28">
               <div class="aspect-[3/4] w-full overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-red-500/30 to-orange-500/20 shadow-xl shadow-black/40">
                 <img
                   v-if="book.cover_url && !coverError"
                   :src="book.cover_url"
-                  :alt="'《' + book.title + '》封面'"
+                  :alt="'Cover of ' + book.title"
                   referrerpolicy="no-referrer"
                   loading="lazy"
                   class="h-full w-full object-cover"
@@ -206,15 +206,15 @@
                 />
                 <div v-else class="flex h-full w-full flex-col items-center justify-center gap-1 text-3xl">
                   <span aria-hidden="true">🍅</span>
-                  <span class="text-[9px] tracking-[0.2em] text-white/50">番茄小说</span>
+                  <span class="text-[9px] tracking-[0.2em] text-white/50">Fanqie Novel</span>
                 </div>
               </div>
             </div>
 
-            <!-- 信息 -->
+            <!-- Info -->
             <div class="min-w-0 flex-1">
               <h2 class="line-clamp-2 text-lg font-semibold leading-snug text-white sm:text-xl">{{ book.title }}</h2>
-              <p class="mt-1 truncate text-sm text-white/40">作者：{{ book.author || '未知' }}</p>
+              <p class="mt-1 truncate text-sm text-white/40">Author: {{ book.author || 'Unknown' }}</p>
 
               <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
                 <span
@@ -229,7 +229,7 @@
                 <span class="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-white/60">{{ chapterText }}</span>
               </div>
 
-              <!-- 简介 -->
+              <!-- Synopsis -->
               <div v-if="book.intro" class="mt-3">
                 <p class="text-sm leading-relaxed text-white/60" :class="{ 'line-clamp-3': !introExpanded }">{{ book.intro }}</p>
                 <button
@@ -238,17 +238,17 @@
                   class="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-red-300/90 transition hover:text-red-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/50"
                   @click="introExpanded = !introExpanded"
                 >
-                  {{ introExpanded ? '收起' : '展开' }}
+                  {{ introExpanded ? 'Collapse' : 'Expand' }}
                   <svg class="h-3 w-3 transition-transform duration-200" :class="{ 'rotate-180': introExpanded }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m6 9 6 6 6-6"></path>
                   </svg>
                 </button>
               </div>
 
-              <!-- 可抓取提示 -->
+              <!-- Fetchable chapters hint -->
               <p v-if="chapterHint" class="mt-3 text-[11px] leading-relaxed text-amber-300/80">ⓘ {{ chapterHint }}</p>
 
-              <!-- 下载按钮 -->
+              <!-- Download button -->
               <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <button
                   v-if="!isDone"
@@ -266,16 +266,16 @@
                     <path d="m7 10 5 5 5-5"></path>
                     <path d="M5 21h14"></path>
                   </svg>
-                  <span>{{ downloading ? '下载中…' : '一键全本下载' }}</span>
+                  <span>{{ downloading ? 'Downloading…' : 'Download full book' }}</span>
                 </button>
-                <p v-if="!isDone" class="text-[11px] text-white/30">下载过程中请保持页面打开</p>
+                <p v-if="!isDone" class="text-[11px] text-white/30">Keep this page open while downloading</p>
               </div>
             </div>
           </div>
         </article>
       </transition>
 
-      <!-- 下载错误提示 -->
+      <!-- Download error alert -->
       <transition name="fade-slide">
         <div
           v-if="downloadError"
@@ -290,13 +290,13 @@
               type="button"
               @click="downloadAll"
               class="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-red-300/25 bg-red-400/10 px-3 py-1.5 text-xs font-medium text-red-100 transition hover:bg-red-400/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/50"
-            >↻ 重试下载</button>
+            >↻ Retry download</button>
           </div>
-          <button type="button" @click="downloadError = ''" class="shrink-0 text-red-200/50 transition hover:text-red-100" aria-label="关闭提示">✕</button>
+          <button type="button" @click="downloadError = ''" class="shrink-0 text-red-200/50 transition hover:text-red-100" aria-label="Dismiss">✕</button>
         </div>
       </transition>
 
-      <!-- 下载进度卡片 -->
+      <!-- Download progress card -->
       <transition name="fade-slide">
         <section v-if="showProgressPanel" class="glass rounded-3xl p-4 shadow-2xl shadow-black/40 sm:p-6">
           <div class="flex items-center justify-between gap-3">
@@ -306,12 +306,12 @@
                 <span class="relative inline-flex h-2 w-2 rounded-full bg-orange-400"></span>
               </span>
               <span v-else-if="isDone" class="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true"></span>
-              下载进度
+              Download progress
             </h3>
             <span class="text-sm font-semibold tabular-nums" :class="isDone ? 'text-emerald-300' : 'text-orange-300'">{{ displayPercent }}%</span>
           </div>
 
-          <!-- 进度条 -->
+          <!-- Progress bar -->
           <div class="relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
             <div
               class="relative h-full rounded-full bg-gradient-to-r from-red-500 to-orange-400 shadow-[0_0_16px_rgba(248,113,113,0.45)] transition-[width] duration-500 ease-out"
@@ -322,9 +322,9 @@
           </div>
 
           <p class="mt-3 break-words text-sm leading-relaxed text-white/70" aria-live="polite">{{ progressText }}</p>
-          <p v-if="downloading && failedCount > 0" class="mt-1.5 text-xs text-amber-300/80">已跳过 {{ failedCount }} 个失败章节</p>
+          <p v-if="downloading && failedCount > 0" class="mt-1.5 text-xs text-amber-300/80">Skipped {{ failedCount }} failed chapter(s)</p>
 
-          <!-- 完成面板 -->
+          <!-- Completion panel -->
           <div
             v-if="isDone"
             class="mt-4 rounded-2xl border p-4"
@@ -334,14 +334,14 @@
               <span class="mt-0.5 shrink-0 text-xl" aria-hidden="true">{{ failedCount > 0 ? '⚠️' : '✅' }}</span>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-semibold" :class="failedCount > 0 ? 'text-amber-200' : 'text-emerald-200'">
-                  {{ failedCount > 0 ? '下载完成（部分章节缺失）' : '下载完成，全部章节成功' }}
+                  {{ failedCount > 0 ? 'Download complete (some chapters missing)' : 'Download complete, all chapters succeeded' }}
                 </p>
                 <p class="mt-1 break-words text-xs leading-relaxed text-white/50">
-                  共 {{ totalChapters }} 章，成功 {{ successCount }} 章<template v-if="failedCount > 0">，失败 {{ failedCount }} 章</template>
+                  {{ totalChapters }} chapters total, {{ successCount }} succeeded<template v-if="failedCount > 0">, {{ failedCount }} failed</template>
                   <template v-if="progress.filename"> · {{ progress.filename }}</template>
                 </p>
-                <p v-if="failedCount > 0" class="mt-1 text-xs text-amber-300/80">部分章节不可用（App 独占 / 会员章节 / 风控中断），可稍后点击「重试失败章节」</p>
-                <p v-else class="mt-1 text-xs text-emerald-300/80">TXT 已生成，点击下方按钮保存到本地</p>
+                <p v-if="failedCount > 0" class="mt-1 text-xs text-amber-300/80">Some chapters are unavailable (app-exclusive / members-only / interrupted by risk control). You can click "Retry failed chapters" later.</p>
+                <p v-else class="mt-1 text-xs text-emerald-300/80">TXT generated. Click the button below to save it locally.</p>
 
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                   <a
@@ -349,16 +349,78 @@
                     :href="downloadUrl"
                     :download="progress.filename"
                     class="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-500 to-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-red-500/25 transition-all duration-200 hover:brightness-110 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/60"
-                  >💾 保存 TXT</a>
+                  >💾 Save TXT</a>
                   <button
                     v-if="failedCount > 0"
                     type="button"
                     @click="downloadAll"
                     :disabled="downloading"
                     class="inline-flex items-center justify-center gap-2 rounded-2xl border border-amber-300/25 bg-amber-400/10 px-5 py-3 text-sm font-medium text-amber-100 transition hover:bg-amber-400/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50"
-                  >↻ 重试失败章节</button>
+                  >↻ Retry failed chapters</button>
                 </div>
-                <p v-if="!progress.filename" class="mt-2 text-xs text-red-300/80">未生成文件：{{ progress.message || '请稍后重试' }}</p>
+                <p v-if="!progress.filename" class="mt-2 text-xs text-red-300/80">No file generated: {{ progress.message || 'Please try again later' }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Vietnamese translation panel -->
+          <div v-if="isDone && progress.filename" class="mt-4 rounded-2xl border border-sky-300/20 bg-sky-400/5 p-4">
+            <div class="flex items-start gap-3">
+              <span class="mt-0.5 shrink-0 text-xl" aria-hidden="true">🇻🇳</span>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold text-sky-100">Translate to Vietnamese</p>
+                <p class="mt-1 text-xs leading-relaxed text-white/50">
+                  Splits the chapters across several Claude Sonnet sessions (low effort) running in tmux on this computer.
+                  Stopping and starting again resumes where it left off.
+                </p>
+
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <label class="inline-flex items-center gap-2 text-xs text-white/60">
+                    Sessions
+                    <input
+                      type="number" min="1" :max="translateMaxWorkers" v-model.number="translateWorkers"
+                      :disabled="translateRunning || translateBusy"
+                      class="w-16 rounded-xl border border-white/10 bg-white/5 px-2 py-2 text-center text-sm text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/50 disabled:opacity-50"
+                    />
+                  </label>
+                  <button
+                    v-if="!translateRunning"
+                    type="button"
+                    @click="startTranslate"
+                    :disabled="translateBusy || downloading"
+                    class="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition-all duration-200 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
+                  >{{ translateButtonText }}</button>
+                  <button
+                    v-else
+                    type="button"
+                    @click="stopTranslate"
+                    :disabled="translateBusy"
+                    class="inline-flex items-center justify-center gap-2 rounded-2xl border border-red-300/25 bg-red-400/10 px-5 py-3 text-sm font-medium text-red-100 transition hover:bg-red-400/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300/50"
+                  >■ Stop translation</button>
+                  <a
+                    v-if="translate && translate.output"
+                    :href="'/api/download/file/' + encodeURIComponent(translate.output)"
+                    :download="translate.output"
+                    class="inline-flex items-center justify-center gap-2 rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-5 py-3 text-sm font-medium text-emerald-100 transition hover:bg-emerald-400/20 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/50"
+                  >💾 Save Vietnamese TXT</a>
+                </div>
+
+                <div v-if="translate && translate.total > 0" class="mt-3">
+                  <div class="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-500" :style="{ width: translate.percent + '%' }"></div>
+                  </div>
+                  <p class="mt-2 text-xs text-white/70" aria-live="polite">{{ translate.done }}/{{ translate.total }} parts · {{ translate.message }}</p>
+                </div>
+                <p v-else-if="translate && translate.message && translate.state !== 'idle'" class="mt-2 text-xs text-white/60">{{ translate.message }}</p>
+                <p v-if="translateError" class="mt-2 break-words text-xs text-red-300/90">{{ translateError }}</p>
+
+                <div v-if="translate && translate.attach && translate.attach.length" class="mt-3">
+                  <p class="text-[11px] text-white/40">Watch a session in a terminal (detach with Ctrl-b d):</p>
+                  <code v-for="cmd in translate.attach" :key="cmd" class="mt-1 block select-all break-all rounded-lg bg-black/30 px-2 py-1 font-mono text-[11px] text-sky-200/80">{{ cmd }}</code>
+                </div>
+                <div v-if="translate && translate.recent && translate.recent.length" class="mt-3 rounded-lg bg-black/30 px-2 py-1.5">
+                  <p v-for="(line, i) in translate.recent" :key="i" class="break-all font-mono text-[11px] leading-relaxed text-white/50">{{ line }}</p>
+                </div>
               </div>
             </div>
           </div>
@@ -367,20 +429,20 @@
 
     </main>
 
-    <!-- 底部 -->
+    <!-- Footer -->
     <footer class="mt-9 flex flex-col items-center gap-2 pb-2 text-center text-[11px] text-white/30">
       <div class="flex items-center gap-2">
         <span class="h-1.5 w-1.5 rounded-full" :class="healthDotClass" aria-hidden="true"></span>
         <span>{{ healthText }}</span>
       </div>
-      <p>本地运行 · 无需登录 · 仅供个人学习与备份使用</p>
+      <p>Runs locally · No login needed · For personal study and backup only</p>
       <p class="max-w-md">
-        接口签名依赖 APP 版本，番茄改版可能失效；
+        API signing depends on the app version and may break when Fanqie updates;
         <a class="text-sky-300/80 underline decoration-sky-300/30 underline-offset-2 transition hover:text-sky-200"
-           href="https://github.com/Jees996/fanqie-novel-downloader/issues" target="_blank" rel="noopener">失效请提交 Issue</a>
+           href="https://github.com/dtvtkien/fanqie-novel-downloader/issues" target="_blank" rel="noopener">report breakage via an Issue</a>
         <span class="text-white/15">·</span>
         <a class="text-white/40 underline decoration-white/15 underline-offset-2 transition hover:text-sky-200"
-           href="https://github.com/Jees996/fanqie-novel-downloader" target="_blank" rel="noopener">GitHub 仓库</a>
+           href="https://github.com/dtvtkien/fanqie-novel-downloader" target="_blank" rel="noopener">GitHub repository</a>
       </p>
     </footer>
 
@@ -388,11 +450,11 @@
 
   <noscript>
     <div class="relative z-10 mx-auto max-w-3xl px-4 py-10 text-center text-sm text-red-200">
-      本页面需要启用 JavaScript 才能使用，请在浏览器设置中开启后刷新。
+      This page requires JavaScript. Enable it in your browser settings and refresh.
     </div>
   </noscript>
 
-  <!-- Vue 3（全局构建版，无需构建工具） -->
+  <!-- Vue 3 (global build, no build tools) -->
   <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
   <script>
     (function () {
@@ -400,17 +462,18 @@
 
       var appEl = document.getElementById('app');
 
-      // CDN 加载失败兜底
+      // Fallback if the CDN fails to load
       if (!window.Vue) {
         if (appEl) {
           appEl.removeAttribute('v-cloak');
-          appEl.innerHTML = '<div class="glass rounded-3xl p-6 text-center text-sm text-red-200">前端资源（Vue 3 CDN）加载失败，请检查网络连接后刷新页面。</div>';
+          appEl.innerHTML = '<div class="glass rounded-3xl p-6 text-center text-sm text-red-200">Failed to load frontend resources (Vue 3 CDN). Check your network connection and refresh the page.</div>';
         }
         return;
       }
 
-      // EventSource 实例保持在 Vue 响应式系统之外
+      // Keep the EventSource instance outside Vue reactivity
       var eventSource = null;
+      var translateTimer = null;
 
       function closeEventSource() {
         if (eventSource) {
@@ -432,7 +495,12 @@
             progress: null,
             downloadError: '',
             healthState: 'checking',
-            sseErrors: 0
+            sseErrors: 0,
+            translate: null,
+            translateWorkers: 3,
+            translateMaxWorkers: 8,
+            translateBusy: false,
+            translateError: ''
           };
         },
 
@@ -447,12 +515,12 @@
 
           serialStatusText: function () {
             var s = this.book && this.book.serial_status ? String(this.book.serial_status).trim() : '';
-            return s || '状态未知';
+            return s || 'Unknown status';
           },
 
           serialStatusClass: function () {
             var s = this.serialStatusText;
-            if (s.indexOf('完结') !== -1 && s.indexOf('未完结') === -1) {
+            if (s === 'Completed') {
               return 'border-emerald-300/20 bg-emerald-400/10 text-emerald-300';
             }
             return 'border-sky-300/20 bg-sky-400/10 text-sky-300';
@@ -460,15 +528,15 @@
 
           wordCountText: function () {
             var n = this.book ? Number(this.book.word_count) : 0;
-            if (!n || !isFinite(n) || n <= 0) return '字数未知';
-            if (n >= 100000000) return (n / 100000000).toFixed(1).replace(/\.0$/, '') + ' 亿字';
-            if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + ' 万字';
-            return n + ' 字';
+            if (!n || !isFinite(n) || n <= 0) return 'Word count unknown';
+            if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M words';
+            if (n >= 1000) return Math.round(n / 1000) + 'k words';
+            return n + ' words';
           },
 
           chapterText: function () {
             var n = this.book ? Number(this.book.chapter_count) : 0;
-            return n > 0 ? '共 ' + n + ' 章' : '章节未知';
+            return n > 0 ? n + ' chapters' : 'Chapters unknown';
           },
 
           introLong: function () {
@@ -482,7 +550,7 @@
             var total = Number(b.chapter_count) || 0;
             var avail = Number(b.available_chapters) || 0;
             if (total > 0 && avail > 0 && avail < total) {
-              return '当前可抓取 ' + avail + '/' + total + ' 章，可稍后重试失败章节';
+              return avail + '/' + total + ' chapters currently fetchable. You can retry failed chapters later.';
             }
             return '';
           },
@@ -531,18 +599,18 @@
           progressText: function () {
             var p = this.progress;
             if (!p) return '';
-            if (p.status === 'start') return '正在连接下载服务，准备开始下载…';
+            if (p.status === 'start') return 'Connecting to the download service, getting ready…';
             if (p.status === 'done') {
               if (this.failedCount > 0) {
-                return '下载完成：共 ' + this.totalChapters + ' 章，成功 ' + this.successCount + ' 章，失败 ' + this.failedCount + ' 章';
+                return 'Download complete: ' + this.totalChapters + ' chapters total, ' + this.successCount + ' succeeded, ' + this.failedCount + ' failed';
               }
-              return '下载完成：共 ' + this.totalChapters + ' 章，全部成功';
+              return 'Download complete: ' + this.totalChapters + ' chapters total, all succeeded';
             }
-            if (p.status === 'error') return '下载已中断';
+            if (p.status === 'error') return 'Download interrupted';
             var current = Number(p.current) || 0;
             var total = Number(p.total) || this.totalChapters;
-            var title = p.title ? String(p.title) : '正在获取章节…';
-            return '正在下载：第 ' + current + '/' + total + ' 章 - ' + title + ' [' + this.percentValue + '%]';
+            var title = p.title ? String(p.title) : 'Fetching chapter…';
+            return 'Downloading: chapter ' + current + '/' + total + ' - ' + title + ' [' + this.percentValue + '%]';
           },
 
           downloadUrl: function () {
@@ -552,9 +620,20 @@
           },
 
           healthText: function () {
-            if (this.healthState === 'ok') return '服务在线';
-            if (this.healthState === 'offline') return '服务未连接';
-            return '正在检测服务…';
+            if (this.healthState === 'ok') return 'Service online';
+            if (this.healthState === 'offline') return 'Service not connected';
+            return 'Checking service…';
+          },
+
+          translateRunning: function () {
+            return !!this.translate && this.translate.state === 'running';
+          },
+
+          translateButtonText: function () {
+            var t = this.translate;
+            if (t && t.state === 'done') return '↻ Translate again';
+            if (t && (t.state === 'partial' || t.state === 'stopped')) return '▶ Resume translation';
+            return '🇻🇳 Translate to Vietnamese';
           },
 
           healthDotClass: function () {
@@ -566,7 +645,7 @@
 
         methods: {
           onEnter: function (event) {
-            // 中文输入法合成期间不触发解析
+            // Do not trigger parsing during IME composition
             if (event && (event.isComposing || event.keyCode === 229)) return;
             if (event) event.preventDefault();
             this.parseBook();
@@ -581,6 +660,101 @@
             this.downloading = false;
             this.progress = null;
             this.downloadError = '';
+            this.stopTranslatePolling();
+            this.translate = null;
+            this.translateError = '';
+          },
+
+          translateRequest: async function (method, path, body) {
+            var options = { method: method, cache: 'no-store', headers: { 'X-Fanqie-UI': '1' } };
+            if (body) {
+              options.headers['Content-Type'] = 'application/json';
+              options.body = JSON.stringify(body);
+            }
+            var res = await fetch(path, options);
+            var data = null;
+            try {
+              data = await res.json();
+            } catch (e) {
+              throw new Error('The server returned data in an unexpected format (HTTP ' + res.status + ')');
+            }
+            if (!data || !data.success) {
+              throw new Error((data && data.error) ? String(data.error) : 'Request failed (HTTP ' + res.status + ')');
+            }
+            return data.data;
+          },
+
+          applyTranslateStatus: function (status) {
+            this.translate = status;
+            if (status && status.state === 'running') {
+              this.startTranslatePolling();
+            } else {
+              this.stopTranslatePolling();
+            }
+          },
+
+          refreshTranslate: async function () {
+            if (!this.progress || !this.progress.filename) return;
+            try {
+              var status = await this.translateRequest('GET', '/api/translate/status?filename=' + encodeURIComponent(this.progress.filename));
+              this.applyTranslateStatus(status);
+              this.translateError = '';
+            } catch (err) {
+              this.translateError = (err && err.message) || 'Could not read the translation status.';
+            }
+          },
+
+          startTranslatePolling: function () {
+            if (translateTimer) return;
+            var self = this;
+            translateTimer = setInterval(function () { self.refreshTranslate(); }, 2500);
+          },
+
+          stopTranslatePolling: function () {
+            if (translateTimer) {
+              clearInterval(translateTimer);
+              translateTimer = null;
+            }
+          },
+
+          startTranslate: async function () {
+            if (!this.progress || !this.progress.filename || this.translateBusy) return;
+            var workers = Math.max(1, Math.min(this.translateMaxWorkers, Math.round(Number(this.translateWorkers) || 3)));
+            this.translateWorkers = workers;
+            this.translateBusy = true;
+            this.translateError = '';
+            try {
+              var status = await this.translateRequest('POST', '/api/translate/start', { filename: this.progress.filename, workers: workers });
+              this.applyTranslateStatus(status);
+            } catch (err) {
+              this.translateError = (err && err.message) || 'Could not start the translation.';
+            } finally {
+              this.translateBusy = false;
+            }
+          },
+
+          stopTranslate: async function () {
+            if (!this.progress || !this.progress.filename || this.translateBusy) return;
+            this.translateBusy = true;
+            try {
+              var status = await this.translateRequest('POST', '/api/translate/stop', { filename: this.progress.filename });
+              this.applyTranslateStatus(status);
+            } catch (err) {
+              this.translateError = (err && err.message) || 'Could not stop the translation.';
+            } finally {
+              this.translateBusy = false;
+            }
+          },
+
+          loadTranslateConfig: async function () {
+            try {
+              var res = await fetch('/api/translate/config', { cache: 'no-store' });
+              var data = await res.json();
+              if (data && data.success && data.data) {
+                this.translateWorkers = Number(data.data.default_workers) || 3;
+                this.translateMaxWorkers = Number(data.data.max_workers) || 8;
+              }
+            } catch (e) { /* keep defaults */ }
           },
 
           parseBook: async function () {
@@ -590,7 +764,7 @@
             this.parseError = '';
 
             if (!text) {
-              this.parseError = '请先粘贴小说分享链接或分享文案';
+              this.parseError = 'Please paste a novel share link or share text first';
               this.$nextTick(function () {
                 var el = document.getElementById('url-input');
                 if (el) el.focus();
@@ -622,7 +796,7 @@
               try {
                 data = await res.json();
               } catch (jsonErr) {
-                throw new Error('服务器返回数据格式异常');
+                throw new Error('The server returned data in an unexpected format');
               }
 
               if (data && data.success && data.data) {
@@ -630,15 +804,15 @@
                 this.coverError = false;
                 this.introExpanded = false;
               } else {
-                this.parseError = (data && data.error) ? String(data.error) : '解析失败（HTTP ' + res.status + '），请检查链接后重试';
+                this.parseError = (data && data.error) ? String(data.error) : 'Parsing failed (HTTP ' + res.status + '). Check the link and try again.';
               }
             } catch (err) {
               if (err && err.name === 'AbortError') {
-                this.parseError = '解析超时，请稍后重试';
+                this.parseError = 'Parsing timed out. Please try again later.';
               } else if (err && (err.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(err.message || ''))) {
-                this.parseError = '无法连接后端服务，请确认服务已启动后重试';
+                this.parseError = 'Cannot reach the backend service. Make sure it is running and try again.';
               } else {
-                this.parseError = '解析失败：' + ((err && err.message) || '未知错误');
+                this.parseError = 'Parsing failed: ' + ((err && err.message) || 'Unknown error');
               }
             } finally {
               if (timer) clearTimeout(timer);
@@ -665,7 +839,7 @@
 
             if (typeof window.EventSource !== 'function') {
               this.progress = null;
-              this.downloadError = '当前浏览器不支持实时进度推送，请使用最新版 Chrome / Edge 浏览器';
+              this.downloadError = 'This browser does not support live progress updates. Please use the latest Chrome or Edge.';
               return;
             }
 
@@ -677,7 +851,7 @@
             } catch (err) {
               this.downloading = false;
               this.progress = null;
-              this.downloadError = '无法建立进度连接，请重试';
+              this.downloadError = 'Could not open the progress connection. Please try again.';
               return;
             }
 
@@ -731,9 +905,10 @@
             if (p.status === 'done') {
               this.downloading = false;
               this.closeEvents();
+              this.refreshTranslate();
             } else if (p.status === 'error') {
               this.downloading = false;
-              this.downloadError = p.message ? String(p.message) : '下载失败，请稍后重试';
+              this.downloadError = p.message ? String(p.message) : 'Download failed. Please try again later.';
               this.closeEvents();
             }
           },
@@ -747,11 +922,11 @@
             if (closed || this.sseErrors > 5) {
               this.downloading = false;
               if (this.progress) this.progress.status = 'error';
-              this.downloadError = '进度连接已断开，下载可能已中断，请重试';
+              this.downloadError = 'Progress connection lost. The download may have been interrupted. Please try again.';
               this.closeEvents();
             } else {
-              // EventSource 会自动重连，这里只做提示，收到下一条消息后自动清除
-              this.downloadError = '网络波动，正在尝试重新连接…';
+              // EventSource reconnects automatically; this is only a notice and is cleared on the next message
+              this.downloadError = 'Network instability, trying to reconnect…';
             }
           },
 
@@ -777,11 +952,13 @@
 
         mounted: function () {
           this.checkHealth();
+          this.loadTranslateConfig();
           window.addEventListener('beforeunload', closeEventSource);
         },
 
         beforeUnmount: function () {
           closeEventSource();
+          this.stopTranslatePolling();
           window.removeEventListener('beforeunload', closeEventSource);
         }
       });

@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
-"""番茄小说链接解析器。
+"""Fanqie Novel link parser.
 
-支持三种输入形态：
+Supports three input forms:
 
-1. App 分享出来的杂质文本，例如
+1. Noisy text shared from the App, e.g.
    ``推荐一部好书《无人清白》https://changdunovel.com/t/ZPJkJpLOb-M/``
-2. ``changdunovel.com`` 短链（需要跟随 302 拿到 book_id）
-3. PC 网页链接 ``https://fanqienovel.com/page/7231424472606051384``
-   或阅读器链接 ``https://fanqienovel.com/reader/{item_id}``
+2. ``changdunovel.com`` short links (a 302 must be followed to get the book_id)
+3. PC web links ``https://fanqienovel.com/page/7231424472606051384``
+   or reader links ``https://fanqienovel.com/reader/{item_id}``
 
-对外核心函数：
+Core public functions:
 
-* :func:`extract_first_url` —— 从任意文本里抠出第一个 http(s) 链接
-* :func:`resolve_book_id` —— 得到最终 15~20 位 book_id
-* :func:`parse` —— resolve_book_id 的别名式封装，返回 ``{"book_id": ...}``
+* :func:`extract_first_url` -- pull the first http(s) link out of any text
+* :func:`resolve_book_id` -- get the final 15-20 digit book_id
+* :func:`parse` -- thin alias-style wrapper around resolve_book_id, returns ``{"book_id": ...}``
 """
 
 from __future__ import annotations
@@ -24,19 +24,19 @@ import sys
 
 import requests
 
-# 链接匹配：排除中文标点与引号，避免把分享文案里的「，」「】」吃进来
+# Link matching: exclude Chinese punctuation and quotes, so the "，" and "】" in share text are not swallowed
 URL_RE = re.compile(r"https?://[^\s<>\"'）)】\]，,。；;、]+", re.IGNORECASE)
 
-# URL 参数里的 book_id / bookId
+# book_id / bookId in URL parameters
 URL_BOOK_ID_RE = re.compile(r"(?:book_id|bookId|bookid|series_id)=(\d{10,25})",
                             re.IGNORECASE)
-# 网页链接里的 book_id（page / reader 路径）
+# book_id in web links (page / reader paths)
 PATH_BOOK_ID_RE = re.compile(r"fanqienovel\.com/(?:page|reader)/(\d{10,25})",
                              re.IGNORECASE)
-# 用户直接粘贴纯数字
+# Bare digits pasted by the user
 BARE_ID_RE = re.compile(r"^\s*(\d{15,25})\s*$")
 
-# 页面 HTML 中的兜底线索（分享页 / __INITIAL_STATE__ / 内联 JSON 等）
+# Fallback clues in page HTML (share page / __INITIAL_STATE__ / inline JSON, etc.)
 HTML_BOOK_ID_RES = [
     re.compile(r'"book_id"\s*:\s*"?(\d{10,25})'),
     re.compile(r'"bookId"\s*:\s*"?(\d{10,25})'),
@@ -56,11 +56,11 @@ DESKTOP_UA = (
 
 
 class ParseError(Exception):
-    """链接无法解析为 book_id 时抛出，message 为可直接展示给用户的中文提示。"""
+    """Raised when a link cannot be parsed into a book_id; the message is a user-facing hint."""
 
 
 def extract_first_url(text: str) -> str | None:
-    """从任意分享文案中提取第一个 http(s) 链接。"""
+    """Extract the first http(s) link from any share text."""
     if not text:
         return None
     match = URL_RE.search(text)
@@ -68,7 +68,7 @@ def extract_first_url(text: str) -> str | None:
 
 
 def extract_book_id_from_text(text: str) -> str | None:
-    """不做网络请求，直接从文本 / URL 字面量里提取 book_id。"""
+    """Extract a book_id from text / URL literals without any network request."""
     if not text:
         return None
     bare = BARE_ID_RE.match(text)
@@ -82,7 +82,7 @@ def extract_book_id_from_text(text: str) -> str | None:
 
 
 def _book_id_from_html(content: str) -> str | None:
-    """从网页 HTML 源码中兜底查找 book_id。"""
+    """Fallback: look for a book_id in the page HTML source."""
     if not content:
         return None
     for regex in HTML_BOOK_ID_RES:
@@ -93,31 +93,31 @@ def _book_id_from_html(content: str) -> str | None:
 
 
 def resolve_book_id(text: str, timeout: int = 15, max_redirects: int = 8) -> str:
-    """把用户输入（分享文案 / 短链 / PC 链接 / 纯数字）解析成 book_id。
+    """Parse user input (share text / short link / PC link / bare digits) into a book_id.
 
     Raises:
-        ParseError: 输入为空、没有链接、网络失败或跳转后仍找不到 book_id。
+        ParseError: the input is empty, has no link, the network failed, or no book_id was found after redirects.
     """
     if text is None or not str(text).strip():
-        raise ParseError("请输入番茄小说链接或分享文案")
+        raise ParseError("Please enter a Fanqie Novel link or share text")
 
     text = str(text).strip()
 
-    # 1) 纯数字 book_id
+    # 1) bare-digit book_id
     bare = BARE_ID_RE.match(text)
     if bare:
         return bare.group(1)
 
-    # 2) 链接字面量里已经带 book_id 的情况，零网络请求直接返回
+    # 2) the link literal already carries a book_id: return directly, no network request
     direct = extract_book_id_from_text(text)
     if direct:
         return direct
 
     url = extract_first_url(text)
     if not url:
-        raise ParseError("没有找到有效链接，请粘贴包含 http(s) 链接的分享文案")
+        raise ParseError("No valid link found; please paste share text that contains an http(s) link")
 
-    # 3) 跟随 302 重定向（短链 -> changdunovel 分享页）
+    # 3) follow the 302 redirect (short link -> changdunovel share page)
     session = requests.Session()
     session.headers.update({
         "User-Agent": MOBILE_UA,
@@ -128,11 +128,11 @@ def resolve_book_id(text: str, timeout: int = 15, max_redirects: int = 8) -> str
         response = session.get(url, timeout=timeout, allow_redirects=True,
                                headers={"User-Agent": MOBILE_UA})
     except requests.exceptions.Timeout:
-        raise ParseError("链接访问超时，请检查网络后重试") from None
+        raise ParseError("Link request timed out; please check your network and try again") from None
     except requests.exceptions.RequestException as exc:
-        raise ParseError(f"链接访问失败：{exc.__class__.__name__}") from None
+        raise ParseError(f"Link request failed: {exc.__class__.__name__}") from None
 
-    # 4) 依次检查：最终 URL、跳转链、响应 HTML
+    # 4) check in order: final URL, redirect chain, response HTML
     candidates: list[str] = [response.url]
     candidates.extend(item.headers.get("location", "") for item in response.history)
     for candidate in candidates:
@@ -146,7 +146,7 @@ def resolve_book_id(text: str, timeout: int = 15, max_redirects: int = 8) -> str
     if found:
         return found
 
-    # 5) 如果落地页是 reader 链接，再抓一次页面找 book_id
+    # 5) if the landing page is a reader link, fetch the page once more to find the book_id
     if response.url and "/reader/" in response.url:
         try:
             page = session.get(response.url, timeout=timeout,
@@ -157,11 +157,11 @@ def resolve_book_id(text: str, timeout: int = 15, max_redirects: int = 8) -> str
         except requests.exceptions.RequestException:
             pass
 
-    raise ParseError("未能从链接中提取 book_id，请换一条链接或直接粘贴 PC 端网页地址")
+    raise ParseError("Could not extract a book_id from the link; try another link or paste the PC web page address directly")
 
 
 def parse(text: str) -> dict:
-    """解析入口，返回 ``{"book_id": "..."}``。"""
+    """Entry point: returns ``{"book_id": "..."}``."""
     return {"book_id": resolve_book_id(text)}
 
 

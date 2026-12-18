@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""fanqie-novel-downloader 核心包。
+"""Core package of fanqie-novel-downloader.
 
-模块划分：
+Module layout:
 
-* :mod:`core.parser`    —— 链接 / 分享文案解析，提取 book_id
-* :mod:`core.decryptor` —— awesome-font 私有区字体解密（网页通道用）
-* :mod:`core.appapi`    —— APP 正文接口（匿名设备 + 签名 + AES 解密，可下全书）
-* :mod:`core.crawler`   —— 元数据、章节目录、正文抓取与 TXT 导出
+* :mod:`core.parser`    -- link / share-text parsing, extracts the book_id
+* :mod:`core.decryptor` -- awesome-font private-use-area font decryption (for the web channel)
+* :mod:`core.appapi`    -- APP content API (anonymous device + signature + AES decryption, can download whole books)
+* :mod:`core.crawler`   -- metadata, chapter list, content fetching and TXT export
 """
 
 from .appapi import AppApiError, FanqieAppApi, parse_chapter_xhtml  # noqa: F401
