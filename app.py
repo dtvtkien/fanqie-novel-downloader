@@ -470,7 +470,10 @@ app = FastAPI(
 # The UI is served from this same server, so no CORS is needed. Without CORS
 # headers, other websites open in the browser cannot read this API, and the
 # Host check blocks DNS-rebinding tricks against 127.0.0.1.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+# Extra host names to accept, e.g. the machine's Tailscale name when Tailscale Serve
+# forwards to this port: FANQIE_ALLOWED_HOSTS=board.example.ts.net (comma-separated).
+_extra_hosts = [h.strip() for h in os.environ.get("FANQIE_ALLOWED_HOSTS", "").split(",") if h.strip()]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", *_extra_hosts])
 
 
 UI_HEADER = "x-fanqie-ui"
